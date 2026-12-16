@@ -12,15 +12,16 @@ PoseDepth turns a single photo into an editable 3D mannequin. Pose it, move the 
 
 The included standing pose works without model weights, a diffusion checkpoint or an LLM. Use a working ComfyUI installation with the V3 node API and MESH support. Tested with ComfyUI 0.47.3, frontend 1.59.15 and Python 3.13 on Linux.
 
-1. Extract or copy this folder into your active ComfyUI installation. Confirm that the file is at `ComfyUI/custom_nodes/ComfyUI-PoseDepth/__init__.py`. Avoid a second nested plugin folder.
-2. In a terminal, use the **same Python that runs ComfyUI**. Run the checks below. If your environment already has a working OpenCV package, check first and skip the pip step when the demo dependencies pass.
-3. Restart ComfyUI, reload the browser and search for **PoseDepth**. Open [PoseDepth.json](example_workflows/PoseDepth.json) by dropping it onto the graph. Only PoseDepth and the built-in Preview Image nodes are required.
+Choose the commands for your installation below. Use the **same Python that runs ComfyUI**. If OpenCV is already installed, run the setup check first. You can skip the pip command if the demo dependencies pass.
+
+**If you don't have Git**, [download the ZIP](https://github.com/salttaro-salttaro/ComfyUI-PoseDepth/archive/refs/heads/main.zip). Rename the extracted `ComfyUI-PoseDepth-main` folder to `ComfyUI-PoseDepth` and place it in `ComfyUI/custom_nodes/`. Verify the path `ComfyUI/custom_nodes/ComfyUI-PoseDepth/__init__.py`, then skip the `git clone` line below.
 
 ### Standard install or virtual environment
 
-From the ComfyUI directory with its Python environment active, run
+Open a terminal in the ComfyUI root folder containing `main.py` and activate ComfyUI's Python environment.
 
 ```sh
+git clone https://github.com/salttaro-salttaro/ComfyUI-PoseDepth.git custom_nodes/ComfyUI-PoseDepth
 cd custom_nodes/ComfyUI-PoseDepth
 python -m pip install -r requirements.txt
 python scripts/check_setup.py
@@ -31,6 +32,7 @@ python scripts/check_setup.py
 Open PowerShell in the portable root, alongside `python_embeded` and `ComfyUI`.
 
 ```powershell
+git clone https://github.com/salttaro-salttaro/ComfyUI-PoseDepth.git .\ComfyUI\custom_nodes\ComfyUI-PoseDepth
 .\python_embeded\python.exe -s -m pip install -r .\ComfyUI\custom_nodes\ComfyUI-PoseDepth\requirements.txt
 .\python_embeded\python.exe -s .\ComfyUI\custom_nodes\ComfyUI-PoseDepth\scripts\check_setup.py
 ```
@@ -39,7 +41,7 @@ For a desktop installation, use its managed environment and active custom nodes 
 
 ### Check the demo workflow
 
-Run the [demo](example_workflows/PoseDepth.json) before editing the standing pose. The two Preview Image nodes show **depth** on the left and **skeleton** on the right. Compare the depth preview with the thumbnail on the PoseDepth node.
+Restart ComfyUI, reload the browser and search for **PoseDepth**. Drag [PoseDepth.json](example_workflows/PoseDepth.json) onto the canvas and run it with the default standing pose. The two built-in Preview Image nodes show **depth** on the left and **skeleton** on the right. Compare the depth preview with the thumbnail on the PoseDepth node.
 
 [![PoseDepth connected to depth and skeleton previews for the standing pose](docs/workflow-en.jpg)](docs/workflow-en.jpg)
 

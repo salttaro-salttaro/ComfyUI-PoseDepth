@@ -12,15 +12,16 @@
 
 **不下载模型也可以先体验白模和深度导出。** 自带示例使用程序生成的站姿。请使用已能正常启动、支持 V3 节点和 MESH 类型的 ComfyUI。本次测试环境为 Linux、ComfyUI 0.47.3、前端 1.59.15 和 Python 3.13。
 
-1. 将插件文件夹放到正在使用的 ComfyUI 中，确认文件路径为 `ComfyUI/custom_nodes/ComfyUI-PoseDepth/__init__.py`。解压时注意避免多套一层文件夹。
-2. 用**启动 ComfyUI 的同一个 Python** 执行下方命令。如果已有可用的 OpenCV，可先运行检查脚本。示例依赖齐全时可以跳过 pip 安装。
-3. 重启 ComfyUI，刷新整个页面，搜索 **PoseDepth**。也可直接将 [PoseDepth.json](example_workflows/PoseDepth.json) 拖入画布，示例只需要本插件和内置的图片预览节点。
+按安装方式选择下面的一组命令，使用**启动 ComfyUI 的同一个 Python**。如果已有可用的 OpenCV，可先运行检查脚本。示例依赖齐全时可以跳过 pip 安装。
+
+**没有安装 Git** 也可以[下载 ZIP](https://github.com/salttaro-salttaro/ComfyUI-PoseDepth/archive/refs/heads/main.zip)。将解压出的 `ComfyUI-PoseDepth-main` 文件夹改名为 `ComfyUI-PoseDepth`，放入 `ComfyUI/custom_nodes/`。确认文件路径为 `ComfyUI/custom_nodes/ComfyUI-PoseDepth/__init__.py`，然后跳过下面的 `git clone` 那一行。
 
 ### 常规安装或虚拟环境
 
-在 ComfyUI 根目录下激活对应 Python 环境，然后运行
+在包含 `main.py` 的 ComfyUI 根目录打开终端，激活 ComfyUI 使用的 Python 环境后运行
 
 ```sh
+git clone https://github.com/salttaro-salttaro/ComfyUI-PoseDepth.git custom_nodes/ComfyUI-PoseDepth
 cd custom_nodes/ComfyUI-PoseDepth
 python -m pip install -r requirements.txt
 python scripts/check_setup.py --lang zh
@@ -31,6 +32,7 @@ python scripts/check_setup.py --lang zh
 在同时包含 `python_embeded` 和 `ComfyUI` 的便携版根目录打开 PowerShell，运行
 
 ```powershell
+git clone https://github.com/salttaro-salttaro/ComfyUI-PoseDepth.git .\ComfyUI\custom_nodes\ComfyUI-PoseDepth
 .\python_embeded\python.exe -s -m pip install -r .\ComfyUI\custom_nodes\ComfyUI-PoseDepth\requirements.txt
 .\python_embeded\python.exe -s .\ComfyUI\custom_nodes\ComfyUI-PoseDepth\scripts\check_setup.py --lang zh
 ```
@@ -39,7 +41,7 @@ python scripts/check_setup.py --lang zh
 
 ### 检查示例工作流
 
-先用默认站姿运行一次[示例工作流](example_workflows/PoseDepth.json)。两个预览节点分别显示**深度图**（左）和**骨架图**（右）。左侧深度图应与 PoseDepth 节点上的缩略图一致。
+重启 ComfyUI，刷新整个页面，搜索 **PoseDepth**。将 [PoseDepth.json](example_workflows/PoseDepth.json) 拖入画布，先用默认站姿运行一次。两个内置的图片预览节点分别显示**深度图**（左）和**骨架图**（右）。左侧深度图应与 PoseDepth 节点上的缩略图一致。
 
 [![PoseDepth 连接两个预览节点，展示默认站姿的深度图和骨架图](docs/workflow-zh.jpg)](docs/workflow-zh.jpg)
 
