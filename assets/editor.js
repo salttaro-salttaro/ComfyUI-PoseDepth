@@ -373,16 +373,16 @@ function historyBar(){
   const btn=$('history').children[index]
   if(btn)$('history').scrollLeft=btn.offsetLeft-($('history').clientWidth-btn.clientWidth)/2
 }
-function projectState(){
+function projectState(includeView=false){
   const params=new URLSearchParams({lang})
   if(format!=='portrait'||sourceFormat==='landscape')params.set('format',format)
   if(current().rev!=='base')params.set('rev',current().rev)
-  if(mode!=='model')params.set('view',mode)
+  if(includeView&&mode!=='model')params.set('view',mode)
   if(mode==='depth'||softness()!==Number($('softness').defaultValue))params.set('softness',softness())
   for(const key of Object.keys(initial))params.set(key,scene[key])
   return '?'+params+'#'+project
 }
-function link(){ return new URL(projectState(),location.href).href }
+function link(){ return new URL(projectState(true),location.href).href }
 async function copyLink(){
   const url=link()
   try{
@@ -712,7 +712,7 @@ function restoreURL(){
   slider.value=/^([0-9]{1,2}|100)$/.test(params.get('softness'))?params.get('softness'):slider.defaultValue
   const next=params.get('view')
   const opening=open(location.hash.slice(1)||'demo',null,params)
-  show(['pose','depth'].includes(next)?next:'model')
+  show(!embedded&&['pose','depth'].includes(next)?next:'model')
   return opening
 }
 icons()
