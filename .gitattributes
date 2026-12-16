@@ -1,0 +1,3 @@
+* text=auto
+assets/vendor/** -text -whitespace linguist-vendored
+*.jpg binary

@@ -1,0 +1,6 @@
+[project]
+name = "comfyui-posedepth"
+version = "0.2.0"
+description = "Edit a 3D mannequin in ComfyUI and export depth maps and body skeletons"
+requires-python = ">=3.10"
+dependencies = ["numpy", "Pillow", "opencv-python-headless", "aiohttp"]

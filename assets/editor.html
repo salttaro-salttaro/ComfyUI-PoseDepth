@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title data-i18n="title">PoseDepth</title>
+<link href="./style.css" rel="stylesheet">
+<link href="./editor.css" rel="stylesheet">
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 2 13 7-13 7L3 9zM3 16l13 7 13-7M3 23l13 7 13-7"/></svg>
+  <b>PoseDepth</b>
+ </div>
+ <div class="switch" id="views">
+  <button data-view="model" data-icon="cube" class="active" data-tip="model" data-aria="model"><span data-i18n="model"></span></button>
+  <button data-view="depth" data-icon="layers" data-tip="depth" data-aria="depth"><span data-i18n="depth"></span></button>
+  <button data-view="pose" data-icon="rig" data-tip="pose" data-aria="pose"><span data-i18n="pose"></span></button>
+ </div>
+ <div class="right">
+  <select id="language" data-aria="language" data-tip="language">
+   <option lang="en" value="en">English</option>
+   <option lang="zh-CN" value="zh">简体中文</option>
+  </select>
+  <button id="share" data-icon="link" data-tip="share" data-aria="share" disabled><span data-i18n="share"></span></button>
+ </div>
+</header>
+<main>
+ <div class="left">
+  <section id="stage" class="unloaded">
+   <div id="field"></div><div id="shadow"></div><canvas id="clay" data-aria="orbit"></canvas>
+   <div class="shotbox" id="gate"><b></b><b></b><b></b><b></b><div id="thirds" hidden></div></div>
+   <svg id="rig" aria-hidden="true"></svg><svg id="legs" aria-hidden="true"></svg>
+   <div class="shotbox" id="imagebox" hidden><img id="still" alt=""></div>
+   <div class="osd"><span id="projectName"></span><span class="mono" id="size">1536 × 2048</span></div>
+   <div id="axes"><canvas id="orient" width="174" height="174"></canvas></div>
+   <div id="tools">
+    <button class="active icon" id="orbit" data-icon="orbit" data-tip="orbit" data-aria="orbit" aria-pressed="true"></button>
+    <button class="icon" id="pan" data-icon="hand" data-tip="panToolTip" data-aria="panTool" aria-pressed="false"></button>
+    <button class="icon" id="bones" data-icon="rig" data-tip="bones" data-aria="bones" aria-pressed="false"></button>
+    <hr><button class="icon" id="grid" data-icon="grid" data-tip="grid" data-aria="grid" aria-pressed="false"></button>
+    <button class="icon" id="fit" data-icon="fit" data-tip="fit" data-aria="fit"></button>
+   </div>
+   <div id="hint"></div>
+   <div id="ruler"><span><span data-i18n="yaw"></span> <b id="yawLbl">0°</b></span><span><span data-i18n="pitch"></span> <b id="pitchLbl">0°</b></span><span id="rollInfo" hidden><span data-i18n="rollShort"></span> <b id="rollLbl">0°</b></span><span id="lensLbl"></span></div>
+   <div id="busy" role="status"><i></i><span data-i18n="loadingDemo"></span></div>
+   <div id="toast" role="status" hidden></div>
+  </section>
+  <section id="edits" data-aria="history">
+   <div class="historyLabel" data-icon="layers"><span data-i18n="history"></span></div>
+   <div id="history"></div>
+   <div class="actions">
+    <button id="undo" data-icon="reset" aria-keyshortcuts="Control+Z Meta+Z" disabled><span data-i18n="undo"></span></button>
+    <button id="redo" data-icon="reset" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" disabled><span data-i18n="redo"></span></button>
+    <button id="restore" data-i18n="restore" disabled></button>
+   </div>
+  </section>
+ </div>
+ <aside>
+  <div class="scroller">
+   <section class="panel" id="import">
+    <div class="title"><h2 data-icon="photo"><span data-i18n="source"></span></h2><button id="example" class="link" data-i18n="example"></button></div>
+    <div class="upload">
+     <button id="source" hidden><img id="referenceImage" data-alt="source"></button>
+     <button id="upload" data-icon="plus" data-tip="uploadTip"><span><span data-i18n="upload"></span><small data-i18n="uploadSize"></small></span></button>
+     <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+    </div>
+    <p id="graphicsWarning" hidden role="status" data-i18n="noWebGL"></p>
+    <p id="notice" data-icon="lock"><span data-i18n="notice"></span></p>
+   </section>
+   <section class="panel" id="edit">
+    <div class="title"><h2 data-icon="rig"><label for="instruction" data-i18n="editPose"></label></h2><span data-i18n="sides"></span></div>
+    <form id="editForm">
+     <textarea id="instruction" rows="3" spellcheck="false" maxlength="300" data-placeholder="placeholder" disabled></textarea>
+     <div id="examples" role="group" data-aria="exampleAction"></div>
+     <button type="submit" id="apply" disabled><span data-i18n="apply"></span> <kbd>Ctrl ↵</kbd></button>
+    </form>
+    <p id="status" role="status" hidden></p>
+    <p id="issue" role="alert" hidden></p>
+   </section>
+   <section class="panel" id="camera">
+    <div class="title"><h2 data-icon="cam"><span data-i18n="camera"></span></h2><button id="fitCam" class="link" data-icon="fit" data-tip="fit"><span data-i18n="fitButton"></span></button><button id="resetCam" class="link" data-icon="reset"><span data-i18n="reset"></span></button></div>
+    <div id="lenses" role="group" data-aria="lens">
+     <button data-fov="0" data-tip="orthoTip" data-i18n="ortho"></button>
+     <button data-fov="40" data-tip="normalTip" data-i18n="normal"></button>
+     <button data-fov="65" data-tip="wideTip" data-i18n="wide"></button>
+    </div>
+    <div class="quarters"><button data-angle="0" data-i18n="front"></button><button data-angle="45" data-i18n="angled"></button><button data-angle="90" data-i18n="side"></button><button data-angle="180" data-i18n="back"></button></div>
+    <div id="angles"></div>
+    <div class="quarters" id="rollSteps" role="group" data-aria="roll">
+     <button data-roll="-90" data-icon="reset" data-tip="ccwTip" data-aria="ccwTip"><span data-i18n="ccw"></span></button>
+     <button data-roll="0" data-tip="zeroTip" data-i18n="zero"></button>
+     <button data-roll="90" data-icon="reset" data-tip="cwTip" data-aria="cwTip"><span data-i18n="cw"></span></button>
+    </div>
+   </section>
+  </div>
+  <div class="footer">
+   <div id="depthPanel">
+    <div class="softRow">
+     <label for="softness" data-i18n="softness"></label>
+     <button id="rawDepth" type="button" data-tip="rawTip" data-i18n="raw"></button>
+     <button id="softDepth" type="button" data-tip="defaultTip" data-i18n="default"></button>
+     <input id="softness" min="0" max="100" type="range" value="15">
+     <output for="softness" id="softLevel">15</output>
+    </div>
+   </div>
+   <div class="meta">
+    <span id="outputHint"></span><span id="metaSize" hidden>1536 × 2048</span>
+    <a id="workflow" download="PoseDepth.json" href="./PoseDepth.json" data-tip="workflowTip" data-i18n="workflow"></a>
+   </div>
+   <div id="formats" role="group" data-aria="format">
+    <button type="button" data-format="portrait" aria-pressed="true"><span data-i18n="portrait"></span><small>1536 × 2048</small></button>
+    <button type="button" data-format="landscape" aria-pressed="false"><span data-i18n="landscape"></span><small>2048 × 1562</small></button>
+   </div>
+   <button id="download" data-icon="download" disabled><span id="downloadLabel"></span></button>
+  </div>
+ </aside>
+</main>
+<dialog id="reference"><button class="icon" data-icon="close" data-aria="close"></button><img id="largeSource" data-alt="source"><p data-i18n="source"></p></dialog>
+<script type="module" src="./editor.js"></script>
+</body></html>

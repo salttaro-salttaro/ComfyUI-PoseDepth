@@ -1,0 +1,31 @@
+{
+  "PoseDepthEditor": {
+    "display_name": "PoseDepth · Pose Editor",
+    "description": "Create a 3D mannequin from a photo of one person or a saved pose. Adjust the pose and camera, then export a depth map or skeleton.",
+    "inputs": {
+      "project": {
+        "tooltip": "Open the editor or paste a project link"
+      },
+      "image": {
+        "tooltip": "Optional single photo. Run once after connecting or changing it."
+      }
+    },
+    "outputs": {
+      "0": {
+        "tooltip": "Near is bright, far is dark. Supports soft edges."
+      },
+      "1": {
+        "tooltip": "Body joints without eyes or fingers."
+      },
+      "2": {
+        "tooltip": "Mannequin mesh in metres, Y up."
+      },
+      "3": {
+        "tooltip": "Portable snapshot of the current skeleton and settings."
+      },
+      "4": {
+        "tooltip": "Pose description from the joints and camera, in the chosen editor language."
+      }
+    }
+  }
+}
