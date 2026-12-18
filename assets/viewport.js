@@ -23,7 +23,7 @@ export function dragCamera(drag,e){
  const across=dx*Math.cos(r)+dy*Math.sin(r),down=dy*Math.cos(r)-dx*Math.sin(r)
  return {yaw:((drag.yaw-across*.45+180)%360+360)%360-180,pitch:drag.pitch+down*.27}
 }
-export function viewport(state,change,select,drawLegs){
+export function viewport(state,change){
  const stage=$('stage'),canvas=$('clay'),gate=$('gate'),rig=$('rig')
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
  const ortho=new T.OrthographicCamera(-1,1,1,-1,.05,30)
@@ -54,7 +54,7 @@ export function viewport(state,change,select,drawLegs){
    renderer.shadowMap.needsUpdate=true
   }
  }
- let mesh,joints={},W=0,H=0,w=0,h=0,ticking=false,points=false
+ let mesh,saved,marks,W=0,H=0,w=0,h=0,ticking=false
  const gizmo=$('orient').getContext('2d')
  function axes(roll){
   const ctx=gizmo
@@ -81,25 +81,35 @@ export function viewport(state,change,select,drawLegs){
   return [(1+p.x)*W/2,(1-p.y)*H/2]
  }
  function skeleton(){
-  drawLegs?.(screen)
-  if(!points){rig.replaceChildren();return}
-  const xy={}
-  for(const [k,pos] of Object.entries(joints))xy[k]=screen(pos)
-  let lines='',dots=''
-  const line=(a,b)=>{if(!xy[a]||!xy[b])return;lines+='<path d="M'+xy[a].join(' ')+' L'+xy[b].join(' ')+'" stroke="#ffb67a" stroke-width="2" fill="none"/>'}
-  for(let s of ['left','right']){
-    line('neck','shoulder_'+s);line('shoulder_'+s,'elbow_'+s);line('elbow_'+s,'wrist_'+s)
-    for(const finger of ['thumb','index','middle','ring','pinky'])line('wrist_'+s,'tip_'+finger+'_'+s)
+  const editing=rig.classList.contains('editable')
+  if(!marks||!(editing||$('bones').classList.contains('active'))){rig.replaceChildren();return}
+  const xy={},paths=[]
+  const chain=(...names)=>{
+   const points=[]
+   for(const name of names){
+    if(!marks[name])continue
+    xy[name]??=screen(marks[name])
+    points.push(xy[name].join(' '))
+   }
+   if(points.length>1)paths.push('M'+points.join('L'))
   }
-  line('neck','spine')
-  for(const [k,[x,y]] of Object.entries(xy)){
-    if(k.startsWith('tip')||k==='spine')continue
-    const name=k==='neck'?'head':k.split('_')[0]+(k.endsWith('left')?'L':'R')
-    dots+='<circle data-joint="'+name+'" cx="'+x+'" cy="'+y+'" r="6.5" stroke="#663923" stroke-width="2" fill="#ffbf88"/>'
+  if(editing)chain('nose','neck')
+  for(const side of ['left_','right_']){
+   chain('neck',side+'shoulder',side+'elbow',side+'wrist')
+   chain(side+'hip',side+'knee',side+'ankle',...(editing?[side+'toe']:[]))
   }
-  rig.innerHTML=lines+dots
+  chain('left_hip','right_hip')
+  if(marks.left_hip&&marks.right_hip&&xy.neck){
+   const spine=marks.left_hip.map((v,i)=>(v+marks.right_hip[i])/2)
+   paths.push('M'+xy.neck.join(' ')+'L'+screen(spine).join(' '))
+  }
+  let drawing='<path d="'+paths.join(' ')+'"/>'
+  for(const [key,[x,y]] of Object.entries(xy)){
+   const selected=key===rig.dataset.selected
+   drawing+='<circle data-joint="'+key+'" class="'+(selected?'selected':'')+'" cx="'+x+'" cy="'+y+'" r="'+(selected?9:editing?7.5:6.5)+'"/>'
+  }
+  rig.innerHTML=drawing
  }
- rig.addEventListener('click',e=>{if(e.target.dataset.joint)select(e.target.dataset.joint)})
  function draw(){
   ticking=false
   if(!W||!H)return
@@ -117,7 +127,8 @@ export function viewport(state,change,select,drawLegs){
    Object.assign(ortho,{left:-side/2,right:side/2,bottom:-vertical/2,top:vertical/2})
   }
   camera.position.set(Math.sin(a)*Math.cos(p)*distance,state.aim+Math.sin(p)*distance,Math.cos(a)*Math.cos(p)*distance)
-  camera.lookAt(0,state.aim,0)
+  // Keep the yaw-defined horizontal axis even when looking along world up.
+  camera.rotation.set(-p,a,0,'YXZ')
   aimKey()
   axes(roll)
   camera.rotateZ(roll)
@@ -159,19 +170,45 @@ export function viewport(state,change,select,drawLegs){
   change(dragCamera(drag,e))
  }
  canvas.onlostpointercapture=()=>{drag=null}
- canvas.onwheel=e=>{e.preventDefault();change({span:state.span*Math.exp(Math.sign(e.deltaY)*.055)})}
- let current=''
- return {update,resize,showBones(on){points=on;update()},get key(){return current},
-  setMesh(key,buf,marks){
-   const [nv,ni]=new Uint32Array(buf,0,2)
-   if(buf.byteLength!==8+12*nv+4*ni)throw Error(t('badMesh'))
-   const geo=new T.BufferGeometry()
-   geo.setAttribute('position',new T.BufferAttribute(new Float32Array(buf,8,nv*3),3))
-   geo.setIndex(new T.BufferAttribute(new Uint32Array(buf,8+nv*12,ni),1))
-   geo.rotateX(-Math.PI/2);geo.computeVertexNormals()
-   if(mesh){scene.remove(mesh);mesh.geometry.dispose()}
-   mesh=new T.Mesh(geo,mat);mesh.castShadow=mesh.receiveShadow=true
-   scene.add(mesh);joints=marks;current=key;renderer.shadowMap.needsUpdate=true
-   update()
-  }}
+ canvas.onwheel=e=>{
+  e.preventDefault()
+  if(!stage.classList.contains('dragJoint'))change({span:state.span*Math.exp(Math.sign(e.deltaY)*.055)})
+ }
+ rig.oncontextmenu=canvas.oncontextmenu
+ rig.onwheel=canvas.onwheel
+ rig.addEventListener('pointerdown',e=>{
+  if(e.button===2||e.shiftKey)canvas.onpointerdown(e)
+ })
+ function display(geometry,points){
+  if(!mesh){
+   mesh=new T.Mesh(geometry,mat);mesh.castShadow=mesh.receiveShadow=true
+   scene.add(mesh)
+  }else{
+   if(mesh.geometry!==saved.geometry)mesh.geometry.dispose()
+   mesh.geometry=geometry
+  }
+  marks=points;renderer.shadowMap.needsUpdate=true
+  update()
+ }
+ function setMesh(buf,points){
+  // Temporary meshes have the same binary layout followed by the moved joints.
+  const [nv,ni]=new Uint32Array(buf,0,2)
+  const end=8+12*nv+4*ni
+  if(!points&&buf.byteLength>end){
+   points=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,end)))
+  }else if(!points||buf.byteLength!==end)throw Error(t('badMesh'))
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.BufferAttribute(new Float32Array(buf,8,nv*3),3))
+  geo.setIndex(new T.BufferAttribute(new Uint32Array(buf,8+nv*12,ni),1))
+  geo.rotateX(-Math.PI/2);geo.computeVertexNormals()
+  display(geo,points)
+  if(buf.byteLength===end){
+   saved?.geometry.dispose()
+   saved={geometry:geo,points}
+  }
+ }
+ function restoreMesh(){
+  if(saved&&mesh.geometry!==saved.geometry)display(saved.geometry,saved.points)
+ }
+ return {update,resize,setMesh,restoreMesh}
 }

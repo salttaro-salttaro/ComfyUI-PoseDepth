@@ -36,15 +36,21 @@ def roll_axes(right, up, degrees):
     return c * right + s * up, -s * right + c * up
 
 
+def camera_axes(scene):
+    """Screen right, screen up and view direction towards the camera."""
+    a = np.radians(scene["yaw"])
+    horizontal = np.array([np.cos(a), np.sin(a), 0.0])
+    eye = toward_camera(scene)
+    right, up = roll_axes(horizontal, np.cross(eye, horizontal), scene.get("roll", 0))
+    return right, up, eye
+
+
 def camera(scene):
     """Project to normalized top-left coordinates, optionally with linear eye depth."""
     width, height = output_size(scene)
     distance = camera_distance(scene)
     perspective = bool(scene.get("fov"))
-    a = np.radians(scene["yaw"])
-    horizontal = np.array([np.cos(a), np.sin(a), 0.0])
-    eye = toward_camera(scene)
-    right, up = roll_axes(horizontal, np.cross(eye, horizontal), scene.get("roll", 0))
+    right, up, eye = camera_axes(scene)
     axis = np.stack([right, -up], axis=1)
     # An off-axis projection shifts every depth equally, after roll and perspective.
     center = 0.5 + np.array([scene.get("pan", 0), scene.get("panY", 0)]) / 100

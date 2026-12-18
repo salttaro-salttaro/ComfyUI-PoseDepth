@@ -88,6 +88,18 @@ for _, moves in LABELS.values():
         if name + "_" in moves:
             moves[name] = moves.pop(name + "_")
 SIDES = {"left": "左", "right": "右", "both": "双"}
+JOINTS = {"nose": "头部", "neck": "颈部"}
+for side in ("left", "right"):
+    for part, label in {
+        "shoulder": "肩",
+        "elbow": "肘",
+        "wrist": "手腕",
+        "hip": "髋",
+        "knee": "膝",
+        "ankle": "脚踝",
+        "toe": "脚尖",
+    }.items():
+        JOINTS[f"{side}_{part}"] = SIDES[side] + label
 _limit = asyncio.Semaphore(3)
 
 
@@ -186,8 +198,8 @@ def interpret(folder, text):
         text,
     ):
         actions = json.loads(previous.read_text(encoding="utf-8"))["actions"]
-        a = actions[-1]
-        if a["part"] in ("arm", "leg", "elbow", "knee"):
+        if actions and actions[-1]["part"] in ("arm", "leg", "elbow", "knee"):
+            a = actions[-1]
             text = SIDES[a["side"]] + LABELS[a["part"]][0] + text
     actions, source = language.parse(text, model=SETTINGS.get("ollama_model"))
     return checked(actions), source
@@ -195,12 +207,75 @@ def interpret(folder, text):
 
 def edit_sync(project, rev, text, scene):
     from .engine.pose.motion import apply
-    from .engine.imported.mannequin import write_mesh
 
     old = resolve(project, rev)
     actions, source = interpret(old, text)
     before = json.loads((old / "points.json").read_text())
     points, warnings = apply(before, actions, scene)
+    return _save(
+        project,
+        rev,
+        before,
+        points,
+        text=text,
+        actions=actions,
+        source=source,
+        summary="，".join(describe(a) for a in actions),
+        warnings=warnings,
+        camera=scene,
+    )
+
+
+def joint_sync(folder, rev, scene, joint, dx, dy, depth, commit):
+    from .engine.imported.mannequin import preview_mesh
+    from .engine.pose.motion import drag_joint
+
+    before = json.loads((resolve(folder, rev) / "points.json").read_text())
+    if joint not in before:
+        raise ValueError("缺少必要的人体关节")
+    points, warnings = drag_joint(before, scene, joint, dx, dy, depth)
+    if not commit:
+        return preview_mesh(points)
+    title = "拖动" + JOINTS[joint]
+    return _save(
+        folder,
+        rev,
+        before,
+        points,
+        text=title,
+        actions=[],
+        source="manual",
+        summary=title,
+        joint=joint,
+        warnings=warnings,
+        camera=scene,
+    )
+
+
+async def joint_edit(project, msg, sanitize):
+    allowed = {"rev", "joint", "dx", "dy", "depth", "commit"}
+    joint, dx, dy = msg.get("joint"), msg.get("dx"), msg.get("dy")
+    depth, commit = msg.get("depth", False), msg.get("commit")
+    if (
+        set(msg) - set(CAMERA) - allowed
+        or not isinstance(joint, str)
+        or joint not in JOINTS
+        or any(type(v) not in (int, float) or not -8 <= v <= 8 for v in (dx, dy))
+        or type(depth) is not bool
+        or type(commit) is not bool
+    ):
+        raise ValueError("请检查关节和拖动距离")
+    rev = msg.get("rev", "base")
+    scene = camera_params(msg, sanitize)
+    async with _limit:
+        return await asyncio.to_thread(
+            joint_sync, project, rev, scene, joint, dx, dy, depth, commit
+        )
+
+
+def _save(project, rev, before, points, **record):
+    from .engine.imported.mannequin import write_mesh
+
     if set(points) != set(before):
         raise ValueError("姿势关键点不完整，请尝试其他描述")
     for name, v in points.items():
@@ -216,18 +291,7 @@ def edit_sync(project, rev, text, scene):
     demo = project.name == "demo"
     target = project.parent / secrets.token_hex(16) if demo else project
     new = secrets.token_hex(10)
-    record = dict(
-        id=target.name,
-        rev=new,
-        parent=rev,
-        text=text,
-        actions=actions,
-        summary="，".join(describe(a) for a in actions),
-        source=source,
-        warnings=list(warnings),
-        camera=scene,
-        time=time.time(),
-    )
+    record.update(id=target.name, rev=new, parent=rev, time=time.time())
     if not demo:
         (target / "edits").mkdir(exist_ok=True, mode=0o700)
     container = target.parent if demo else target / "edits"

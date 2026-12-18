@@ -32,7 +32,7 @@ TOKEN = re.compile(r"demo|[0-9a-f]{32}")
 POSE_KEYS = "nose neck right_shoulder right_elbow right_wrist left_shoulder left_elbow left_wrist right_hip right_knee right_ankle left_hip left_knee left_ankle right_eye left_eye right_ear left_ear left_toe right_toe left_hand right_hand".split()
 CAMERA = {
     "yaw": (0, -180, 180),
-    "pitch": (0, -30, 32),
+    "pitch": (0, -90, 90),
     "roll": (0, -180, 180),
     "pan": (0, -100, 100),
     "panY": (0, -100, 100),
@@ -66,10 +66,13 @@ def fit(xyz, scene):
     cp, sp, slope = math.cos(pitch), math.sin(pitch), math.tan(half_fov)
     up, toward = z * cp - front * sp, front * cp + z * sp
     offset = toward * slope
-    top, bottom = (1.12 * up + offset).max(), (-1.12 * up + offset).max()
-    aim = max(
-        0.42, min(1.65, math.floor(100 * (top - bottom) / (2.24 * cp) + 0.5) / 100)
-    )
+    # Target height only changes depth when looking straight up or down.
+    aim = scene["aim"]
+    if abs(scene["pitch"]) != 90:
+        top, bottom = (1.12 * up + offset).max(), (-1.12 * up + offset).max()
+        aim = max(
+            0.42, min(1.65, math.floor(100 * (top - bottom) / (2.24 * cp) + 0.5) / 100)
+        )
     # The target stays on the body's vertical axis as the image rotates.
     u, v = roll_axes(across, up - aim * cp, scene.get("roll", 0))
     extent = np.maximum(np.abs(u) * height / width, np.abs(v))

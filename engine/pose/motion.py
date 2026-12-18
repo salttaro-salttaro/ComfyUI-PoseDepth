@@ -8,7 +8,7 @@ from copy import deepcopy
 
 import numpy as np
 
-from .from_points import toward_camera
+from .from_points import camera_axes, camera_distance, toward_camera
 
 X, Y, Z = np.eye(3)
 HEAD = ("nose", "left_eye", "right_eye", "left_ear", "right_ear")
@@ -517,6 +517,74 @@ class _Chain:
                     self.p[self.other + "ankle"] - 0.030 * o + 0.153 * f + 0.056 * Z,
                     f + 0.16 * o,
                 )
+
+
+def _swing(scene, pivot, point, target, depth, limit):
+    """Rotate a rigid segment onto the cursor ray, keeping its current side."""
+    old, new = point - pivot, target - pivot
+    if not depth:
+        ray = toward_camera(scene, target)
+        normal = new - (new @ ray) * ray
+        # The closest point on the ray is also the fallback outside the reach disk.
+        height = np.sqrt(max(0.0, old @ old - normal @ normal))
+        sign = 1 if old @ toward_camera(scene, point) >= 0 else -1
+        new = normal + sign * height * ray
+    if np.linalg.norm(new) < 1e-8 or np.linalg.norm(old) < 1e-8:
+        return np.eye(3)
+    return _align(old, _sweep(old, new, limit, _normal(X, _unit(old))))
+
+
+def drag_joint(points, scene, joint, dx, dy, depth=False):
+    """Displacements are fractions of the height of the camera frame."""
+    edit = _Editor(points, scene)
+    p = edit.p
+    point = p[joint]
+    right, up, eye = camera_axes(scene)
+    height = scene["span"]
+    if scene["fov"]:
+        height *= 1 - ((point - Z * scene["aim"]) @ eye) / camera_distance(scene)
+    target = point + height * (-dy * eye if depth else dx * right - dy * up)
+
+    if joint in ("neck", "nose"):
+        if joint == "neck":
+            edit.upper(_swing(scene, edit.mid("hip"), point, target, depth, 75))
+        else:
+            edit.around(
+                p["neck"], _swing(scene, p["neck"], point, target, depth, 65), HEAD
+            )
+    else:
+        side, part = joint.split("_")
+        arm = part in ("shoulder", "elbow", "wrist")
+        chain = _Chain(edit, side, arm)
+        if joint == chain.end:
+            # Carry the old bend plane with the limb. Straight limbs need a
+            # stable anatomical pole until there is enough bend to measure.
+            if chain.bend < 12:
+                pole = chain.out - 0.4 * chain.front - Z if arm else chain.front
+            else:
+                swing = _align(chain.c - chain.a, target - chain.a)
+                pole = swing @ (chain.b - chain.a)
+            chain.reach(target, pole)
+        elif joint == chain.joint:
+            rotation = _swing(scene, chain.a, point, target, depth, 170)
+            edit.around(chain.a, rotation, [chain.joint, chain.end, chain.tip])
+        elif joint == chain.root:
+            # Tilt the shoulder girdle or pelvis without stretching its width.
+            center = edit.mid(part)
+            rotation = _swing(scene, center, point, target, depth, 35)
+            ends = (
+                ("_shoulder", "_elbow", "_wrist", "_hand")
+                if arm
+                else ("_hip", "_knee", "_ankle", "_toe")
+            )
+            keys = [k for k in p if k.endswith(ends)]
+            if arm:
+                keys.extend((*HEAD, "neck"))
+            edit.around(center, rotation, keys)
+        else:
+            rotation = _swing(scene, chain.c, point, target, depth, 65)
+            edit.around(chain.c, rotation, [chain.tip])
+    return p, edit.warnings
 
 
 def apply(points, actions, scene):

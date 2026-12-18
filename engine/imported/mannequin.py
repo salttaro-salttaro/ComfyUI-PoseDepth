@@ -100,7 +100,7 @@ class _Cage:
             self.bridge(prev, self.align(prev, loop))
         return loop
 
-    def surface(self):
+    def surface(self, subdivisions):
         used, indices = np.unique(
             np.array(self.f, dtype=np.int64).ravel(), return_inverse=True
         )
@@ -118,7 +118,7 @@ class _Cage:
             * self.s
             / np.maximum(1e-9, np.linalg.norm(offset, axis=1, keepdims=True)),
         )
-        for _ in range(2):
+        for _ in range(subdivisions):
             verts, quads = _subdivide(verts, quads)
         tris = np.vstack((quads[:, [0, 1, 2]], quads[:, [2, 3, 0]]))
         return verts.astype("<f4"), tris.astype("<i4")
@@ -325,7 +325,7 @@ def _head(body, loop, points, shoulder, basis):
     body.cap(loop, center + s * (0.124 * hz + 0.009 * hy))
 
 
-def _build(p):
+def _build(p, subdivisions=2):
     def mid(key):
         return (p["left_" + key] + p["right_" + key]) * 0.5
 
@@ -434,7 +434,17 @@ def _build(p):
         leg = np.r_[rings[0][(k + np.arange(6, -7, -1)) % 24], crotch[::sign]]
         loop = _limb(body, leg, hip_pt, knee, ankle, sign * pelvis[0], False)
         _foot(body, loop, knee, ankle, p.get(name + "toe"), pelvis, sign)
-    return body.surface()
+    return body.surface(subdivisions)
+
+
+def preview_mesh(points):
+    """A lighter mesh.bin followed by joint positions, never written to disk."""
+    verts, faces = _build(points, subdivisions=1)
+    header = np.asarray([len(verts), faces.size], dtype="<u4").tobytes()
+    joints = {k: v.tolist() for k, v in points.items() if v.shape == (3,)}
+    return b"".join(
+        (header, verts.tobytes(), faces.tobytes(), json.dumps(joints).encode())
+    )
 
 
 def write_mesh(points, folder):

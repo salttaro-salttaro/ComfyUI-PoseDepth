@@ -211,6 +211,15 @@ def register(routes):
         item = await pose_edit.edit(await local(request), data, projects.camera)
         return web.json_response(localized_record(item))
 
+    @routes.post(PHOTO + "/joint")
+    @protected
+    async def joint(request):
+        data = await body(request, 4096)
+        result = await pose_edit.joint_edit(await local(request), data, projects.camera)
+        if data["commit"]:
+            return web.json_response(localized_record(result))
+        return web.Response(body=result, content_type="application/octet-stream")
+
     @routes.get(BASE + "photo-data/" + ID + "/{name}")
     @protected
     async def asset(request):

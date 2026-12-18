@@ -46,6 +46,7 @@ TRANSLATIONS = {
     "画幅高度范围为 0.7 到 4.5 米": "Frame height must be between 0.7 and 4.5 m.",
     "垂直视场角应为 0 到 80 的整数": "Use a whole number from 0° to 80° for vertical field of view.",
     "请检查姿势参数": "Check the pose settings.",
+    "请检查关节和拖动距离": "Check the joint and drag distance.",
     "请输入 1 到 300 字的动作描述": "Use 1 to 300 characters for the pose instruction.",
     "姿势关键点不完整，请尝试其他描述": "Some landmarks are missing. Try rephrasing.",
     "动作超出可用范围，请减小幅度": "The movement is out of range. Try a smaller change.",
@@ -182,8 +183,14 @@ def _title(action):
 
 def localized_record(record):
     """Send both localized labels so switching language needs no new request."""
+    if record.get("source") == "manual":
+        joint = record["joint"]
+        label = "head" if joint == "nose" else joint.replace("_", " ")
+        title = "Drag " + label
+    else:
+        title = ", ".join(_title(a) for a in record["actions"])
     return {
         **record,
-        "summary_en": ", ".join(_title(a) for a in record["actions"]),
+        "summary_en": title,
         "warnings_en": [translate(w) for w in record.get("warnings", [])],
     }

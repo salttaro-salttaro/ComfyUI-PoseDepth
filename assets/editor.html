@@ -32,7 +32,8 @@
   <section id="stage" class="unloaded">
    <div id="field"></div><div id="shadow"></div><canvas id="clay" data-aria="orbit"></canvas>
    <div class="shotbox" id="gate"><b></b><b></b><b></b><b></b><div id="thirds" hidden></div></div>
-   <svg id="rig" aria-hidden="true"></svg><svg id="legs" aria-hidden="true"></svg>
+   <svg id="rig" aria-hidden="true"></svg>
+   <span id="jointLabel" hidden></span>
    <div class="shotbox" id="imagebox" hidden><img id="still" alt=""></div>
    <div class="osd"><span id="projectName"></span><span class="mono" id="size">1536 × 2048</span></div>
    <div id="axes"><canvas id="orient" width="174" height="174"></canvas></div>
@@ -71,6 +72,10 @@
     <p id="notice" data-icon="lock"><span data-i18n="notice"></span></p>
    </section>
    <section class="panel" id="edit">
+    <button type="button" id="jointEdit" role="switch" aria-checked="false" aria-describedby="jointHelp" data-icon="rig" disabled>
+     <span data-i18n="jointEdit"></span><i aria-hidden="true"></i>
+    </button>
+    <p id="jointHelp" data-i18n="jointHelp" hidden></p>
     <div class="title"><h2 data-icon="rig"><label for="instruction" data-i18n="editPose"></label></h2><span data-i18n="sides"></span></div>
     <form id="editForm">
      <textarea id="instruction" rows="3" spellcheck="false" maxlength="300" data-placeholder="placeholder" disabled></textarea>

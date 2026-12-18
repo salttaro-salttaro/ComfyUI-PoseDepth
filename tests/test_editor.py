@@ -1,5 +1,6 @@
 """Use ComfyUI's Python environment. No network, photos or weights are required."""
 
+import asyncio
 import importlib
 import io
 import json
@@ -23,6 +24,7 @@ sys.path[:0] = [
 sys.argv = sys.argv[:1]
 plugin = importlib.import_module(PLUGIN.name)
 projects = plugin.projects
+motion = importlib.import_module(PLUGIN.name + ".engine.pose.motion")
 
 
 class EditorTest(unittest.TestCase):
@@ -62,6 +64,117 @@ class EditorTest(unittest.TestCase):
             np.testing.assert_array_equal(f, faces)
             self.assertEqual(projects.resolve(portable)[3], portable)
 
+    def test_joint_drag_preview_save_and_restore(self):
+        demo = projects.local("demo")
+        edit = plugin.pose_edit
+        request = dict(joint="right_wrist", dx=-0.08, dy=-0.16, commit=False)
+
+        def drag(**changes):
+            return asyncio.run(
+                edit.joint_edit(demo, request | changes, projects.camera)
+            )
+
+        preview = drag()
+        nv, ni = map(int, np.frombuffer(preview, dtype="<u4", count=2))
+        marks = json.loads(preview[8 + 12 * nv + 4 * ni :])
+        self.assertLess(len(preview), (demo / "mesh.bin").stat().st_size)
+        self.assertEqual(list(projects.PROJECTS.iterdir()), [demo])
+        self.assertFalse((demo / "edits").exists())
+        rec = drag(commit=True)
+        self.assertEqual(rec["summary"], "拖动右手腕")
+        title = plugin.routes.localized_record(rec)["summary_en"]
+        self.assertEqual(title, "Drag right wrist")
+        self.assertFalse((demo / "edits").exists())
+        folder, _, _, snapshot = projects.resolve(f"?rev={rec['rev']}#{rec['id']}")
+        self.assertEqual(json.loads((folder / "joints.json").read_text()), marks)
+        self.assertNotEqual(marks["right_wrist"], projects.demo()["right_wrist"])
+        # A following text edit remains on the same branch.
+        project = projects.local(rec["id"])
+        next_edit = edit.edit_sync(project, rec["rev"], "左手叉腰", rec["camera"])
+        entries = edit.history(project, next_edit["rev"])
+        self.assertEqual([e["rev"] for e in entries], [rec["rev"], next_edit["rev"]])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(projects, "PROJECTS", Path(tmp)),
+        ):
+            restored = projects.resolve(snapshot)[0]
+            self.assertEqual(json.loads((restored / "joints.json").read_text()), marks)
+            self.assertEqual(
+                (restored / "mesh.bin").read_bytes(), (folder / "mesh.bin").read_bytes()
+            )
+
+    def test_joint_drag_validation(self):
+        demo = projects.local("demo")
+        request = dict(joint="neck", dx=0.05, dy=0)
+        for invalid in (
+            {},
+            {"joint": "left_eye"},
+            {"joint": []},
+            {"dx": True},
+            {"dy": -9},
+            {"dx": float("nan")},
+            {"depth": 1},
+            {"commit": "false"},
+            {"rev": "../"},
+            {"pitch": 91},
+            {"extra": "data"},
+        ):
+            msg = request | ({"commit": False} if invalid else {}) | invalid
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                asyncio.run(plugin.pose_edit.joint_edit(demo, msg, projects.camera))
+        self.assertFalse((demo / "edits").exists())
+
+    def test_joint_drag_projection(self):
+        points = projects.demo()
+        wrist = np.array(points["right_wrist"])
+        for pitch, fov in [(-90, 65), (-60, 0), (0, 40), (35, 65), (90, 0)]:
+            with self.subTest(pitch=pitch, fov=fov):
+                scene = projects.camera(
+                    dict(roll=-19, yaw=47, pitch=pitch, fov=fov, pan=-12.5, panY=7.6)
+                )
+                scene["format"] = "landscape"
+                project, eye = plugin.engine.pose.from_points.camera(scene)
+                # Move partway towards the shoulder, keeping the wrist at its depth.
+                shift = (points["right_shoulder"] - wrist) * 0.23
+                target = wrist + shift - eye * (shift @ eye)
+                delta = (project(target) - project(wrist)) * [2048 / 1562, 1]
+                moved, _ = motion.drag_joint(points, scene, "right_wrist", *delta)
+                np.testing.assert_allclose(moved["right_wrist"], target, atol=1e-10)
+        scene = projects.camera(dict(fov=0))
+        for dy in (-0.01, 0.01):
+            moved, _ = motion.drag_joint(points, scene, "right_wrist", 0, dy, True)
+            np.testing.assert_allclose(
+                moved["right_wrist"] - wrist, [0, dy * scene["span"], 0], atol=1e-10
+            )
+
+    def test_joint_drag_preserves_bone_lengths(self):
+        points = projects.demo()
+        scene = projects.camera({})
+
+        def lengths(p):
+            def dist(a, b):
+                return np.linalg.norm(np.subtract(p[a], p[b]), axis=-1)
+
+            yield dist("neck", "nose")
+            yield dist("left_shoulder", "right_shoulder")
+            yield dist("left_hip", "right_hip")
+            for side in ("left_", "right_"):
+                for chain in (
+                    ("shoulder", "elbow", "wrist"),
+                    ("hip", "knee", "ankle", "toe"),
+                ):
+                    for a, b in zip(chain, chain[1:]):
+                        yield dist(side + a, side + b)
+                yield from dist(side + "hand", side + "wrist")
+
+        original = list(lengths(points))
+        for name in plugin.pose_edit.JOINTS:
+            with self.subTest(joint=name):
+                moved, _ = motion.drag_joint(points, scene, name, 0.06, -0.05)
+                self.assertFalse(np.allclose(points[name], moved[name]))
+                np.testing.assert_allclose(list(lengths(moved)), original, atol=1e-10)
+        self.assertEqual(points, projects.demo())
+
     def test_depth_preview_matches_node(self):
         for frame in ("landscape", "portrait"):
             with self.subTest(frame=frame):
@@ -86,6 +199,23 @@ class EditorTest(unittest.TestCase):
                 project, _ = plugin.engine.pose.from_points.camera(scene)
                 uv = project(xyz)
                 self.assertTrue(np.all((uv >= 0) & (uv <= 1)))
+
+    def test_pitch_extremes_and_snapshot(self):
+        for pitch in (-90, -89, -60, 60, 89, 90):
+            for fov in (0, 40, 80):
+                with self.subTest(pitch=pitch, fov=fov):
+                    query = f"?pitch={pitch}&yaw=47&roll=-23&fov={fov}#demo"
+                    folder, scene, _, snapshot = projects.resolve(query)
+                    self.assertEqual(scene["pitch"], pitch)
+                    self.assertEqual(projects.resolve(snapshot)[1], scene)
+                    xyz, _ = projects._mesh(folder / "mesh.bin")
+                    project, eye = plugin.engine.pose.from_points.camera(scene)
+                    uv, z = project(xyz, with_depth=True)
+                    self.assertTrue(np.all((uv >= 0) & (uv <= 1)))
+                    self.assertGreater(z.min(), 0.08)
+                    if abs(pitch) == 90:
+                        self.assertEqual(scene["aim"], projects.CAMERA["aim"][0])
+                        np.testing.assert_allclose(eye, [0, 0, pitch / 90], atol=1e-12)
 
     def test_pan_state_and_projection(self):
         camera = plugin.pose_edit.camera_params(
@@ -202,6 +332,8 @@ class EditorTest(unittest.TestCase):
             "?span=nan#demo",
             "?roll=181#demo",
             "?roll=-181#demo",
+            "?pitch=-91#demo",
+            "?pitch=91#demo",
             "?softness=150#demo",
             "?rig=x#demo",
             "?v=2#demo",

@@ -120,9 +120,21 @@ html:lang(en) .axis{grid-template-columns:82px minmax(0,1fr) 82px}
 .axis .val{padding:5px 6px}
 .axis .val input{width:39px}
 .axis .val :is(#num_pan,#num_panY){width:56px}
-#rig circle{cursor:default;pointer-events:none}
-#legs{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#stage:is(.result,.unloaded) #legs{display:none}
+#jointEdit{width:100%;justify-content:flex-start;gap:9px;margin-bottom:14px;padding:9px 11px;background:#181b1d;border:1px solid #454a4c;border-radius:8px;font-size:13px;font-weight:550}
+#jointEdit:hover:not(:disabled){border-color:#a78062}
+#jointEdit i{margin-left:auto;width:32px;height:18px;padding:3px;border-radius:12px;background:#505457}
+#jointEdit i:before{content:"";display:block;width:12px;height:12px;background:#eee;border-radius:50%;transition:transform .15s}
+#jointEdit[aria-checked=true]{color:var(--accent);background:#ffb27e0e;border-color:#ad7751;margin-bottom:0}
+#jointEdit[aria-checked=true] i{background:var(--accent)}
+#jointEdit[aria-checked=true] i:before{transform:translateX(14px);background:#31231b}
+#edit #jointHelp{margin:7px 0 13px;color:#cdc3bb;font-size:12px}
+#rig path{fill:none;stroke:#ffb67a;stroke-width:2;stroke-linecap:round}
+#rig circle{cursor:default;pointer-events:none;fill:#ffbf88;stroke:#663923;stroke-width:2}
+#rig.editable path{stroke:#ffe3bc;filter:drop-shadow(0 1px 1px #211a17c9)}
+#rig.editable circle{cursor:grab;pointer-events:all;touch-action:none;fill:#ffb27e;stroke:#3f2819;filter:drop-shadow(0 0 2px #0006)}
+#rig.editable circle:hover,#rig circle.selected{fill:white;stroke:#fb8843;stroke-width:3}
+#stage.dragJoint,#stage.dragJoint :is(#clay,#rig circle){cursor:grabbing}
+#jointLabel{position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:7px;background:#16191bec;color:#ffd2af;font-size:12px;pointer-events:none}
 #stage.unloaded :is(#tools,#axes,#shadow,#clay,#rig,#gate,#hint,#ruler,#imagebox){visibility:hidden}
 #stage.unloaded:has(#busy[hidden]):before{content:attr(data-empty);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;color:#e0e4e4}
 #stage.result #imagebox{top:50%;max-height:none;cursor:grab;background:#000;touch-action:none}

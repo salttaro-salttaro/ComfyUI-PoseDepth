@@ -8,7 +8,7 @@ const limits = {
   roll:  ['roll', 0, -180, 180, '°'],
   fov:   ['fov', 40, 0, 80, '°'],
   yaw:   ['yaw', 0, -180, 180, '°'],
-  pitch: ['pitch', 0, -30, 32, '°'],
+  pitch: ['pitch', 0, -90, 90, '°'],
   pan:   ['pan', 0, -100, 100, '%'],
   panY:  ['panY', 0, -100, 100, '%'],
   span:  ['span', 2.1, .7, 4.5, ' m'],
@@ -28,7 +28,7 @@ const embedded=window.parent!==window
 const root=id=>'./api/photo/'+id
 const asset=(id,name)=>'./photo-data/'+id+'/'+name
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-let project,view,marks,vertices,mode='model',steps=[base],index=0
+let project,view,vertices,jointDrag,mode='model',steps=[base],index=0
 let rollBase
 let serial=0,pending=false,toastTimer,previewTimer,previewURL,guideCache,addressTimer
 const ready=()=>Boolean(project&&vertices)
@@ -122,7 +122,8 @@ function bounds(centered=false){
     const dx=u-centerX,dy=v-centerY
     required=Math.max(required,Math.max(-l*dx,r*dx,-b*dy,t*dy)+offset)
   }
-  const aim=clampValues({aim:(top-bottom)/(2*pad*cp)}).aim
+  // Looking straight up or down, changing target height cannot recenter the frame.
+  const aim=Math.abs(scene.pitch)===90?scene.aim:clampValues({aim:(top-bottom)/(2*pad*cp)}).aim
   const safe=(nearest+.081)*slope
   function spanAt(target){
     const dx=pad*target*cp*sr,dy=pad*target*cp*cr
@@ -219,46 +220,6 @@ function cameraControls(){
     number.onkeydown=e=>{ if(e.key==='Enter')number.blur() }
   }
 }
-// The shared viewport uses shoulder_left, while the photo detector emits left_shoulder.
-// Only pass arm joints it knows how to draw, plus the torso axis.
-function upperBody(points){
-  const upper={}
-  if(points.neck)upper.neck=points.neck
-  for(const side of ['left','right'])for(const part of ['shoulder','elbow','wrist']){
-    const point=points[side+'_'+part]
-    if(point)upper[part+'_'+side]=point
-  }
-  if(points.left_hip&&points.right_hip)
-    upper.spine=points.left_hip.map((v,i)=>(v+points.right_hip[i])/2)
-  return upper
-}
-function drawLegs(projectPoint){
-  const svg=$('legs')
-  svg.replaceChildren()
-  if(!marks||!$('bones').classList.contains('active')||mode!=='model')return
-  const points={}
-  for(const side of ['left','right'])for(const part of ['hip','knee','ankle']){
-    const key=side+'_'+part
-    if(marks[key])points[key]=projectPoint(marks[key])
-  }
-  const chain=['left_ankle','left_knee','left_hip','right_hip','right_knee','right_ankle']
-  for(let i=1;i<chain.length;i++){
-    const u=points[chain[i-1]],v=points[chain[i]]
-    if(!u||!v)continue
-    const line=document.createElementNS(svg.namespaceURI,'path')
-    line.setAttribute('d','M'+u.join(' ')+'L'+v.join(' '))
-    line.setAttribute('stroke','#ffb67a');line.setAttribute('stroke-width',2)
-    svg.append(line)
-  }
-  for(const [x,y] of Object.values(points)){
-    const dot=document.createElementNS(svg.namespaceURI,'circle')
-    dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r',6.5)
-    dot.setAttribute('stroke','#663923');dot.setAttribute('stroke-width',2);dot.setAttribute('fill','#ffbf88')
-    svg.append(dot)
-  }
-}
-
-
 function png(url){
   if(guideCache?.url===url)return guideCache.promise
   const {width,height}=formats[format]
@@ -321,6 +282,7 @@ function viewLabels(){
   $('projectName').textContent=(project==='demo'?t('demo')+' · ':'')+t(mode==='model'?'model':output)
 }
 function show(next){
+  if(next!=='model'&&$('rig').classList.contains('editable'))jointMode(false)
   if(mode!==next)$('still').removeAttribute('src')
   mode=!view&&next==='model'?'depth':next
   viewLabels()
@@ -339,6 +301,7 @@ function sync(){
   $('stage').classList.toggle('unloaded',!ready())
   $('apply').disabled=locked||!$('instruction').value.trim()
   $('instruction').disabled=locked
+  $('jointEdit').disabled=locked||!view
   $('undo').disabled=$('restore').disabled=locked||!index
   $('redo').disabled=locked||index>=steps.length-1
   $('download').disabled=$('share').disabled=$('fitCam').disabled=locked
@@ -364,7 +327,7 @@ function historyBar(){
     n.textContent=String(i).padStart(2,'0')
     s.textContent=stepSummary(step)
     b.append(n,s)
-    b.title=step.text||s.textContent
+    b.title=step.source==='manual'?s.textContent:step.text||s.textContent
     b.classList.toggle('future',i>index)
     select(b,i===index)
     b.onclick=()=>jump(i)
@@ -400,6 +363,7 @@ async function copyLink(){
   }
 }
 function begin(key){
+  finishJoint()
   clearTimeout(addressTimer)
   pending=true
   message('issue');message('status')
@@ -433,8 +397,8 @@ function commit(id,mesh,entries,cursor,options={}){
   const wasFull=ready()&&bounds().inside
   const previous=project
   project=id;steps=entries;index=cursor
-  vertices=mesh.xyz;marks=mesh.points
-  view?.setMesh(current().rev,mesh.buffer,upperBody(marks))
+  vertices=mesh.xyz
+  view?.setMesh(mesh.buffer,mesh.points)
   if(options.open||previous!==project){
     if(options.open)$('source').hidden=options.hasSource===false
     $('largeSource').removeAttribute('src')
@@ -447,7 +411,7 @@ function commit(id,mesh,entries,cursor,options={}){
     if(options.camera?.span===undefined&&options.camera?.aim===undefined)
       Object.assign(scene,clampValues(bounds(true)))
     $('instruction').value=''
-  }else if(wasFull&&!bounds().inside){
+  }else if(!options.keepCamera&&wasFull&&!bounds().inside){
     const {aim,span}=bounds()
     Object.assign(scene,clampValues({aim,span:Math.max(scene.span,span)}))
   }
@@ -465,19 +429,29 @@ async function jump(target){
   const ticket=begin('restoring')
   try{
     const mesh=await loadMesh(project,steps[target].rev)
-    if(ticket===serial)commit(project,mesh,steps,target)
+    const keepCamera=[current(),steps[target]].some(step=>step.source==='manual')
+    if(ticket===serial)commit(project,mesh,steps,target,{keepCamera})
     finish(ticket)
   }catch(error){finish(ticket,error)}
 }
-async function apply(){
+function jointRequest(move,commit,signal){
+  return request(root(project)+'/joint',{
+    method:'POST',headers:{'Content-Type':'application/json'},signal,
+    body:JSON.stringify({rev:current().rev,...scene,...move,commit})
+  })
+}
+
+async function apply(move=null){
   const text=$('instruction').value.trim()
-  if(!text||pending||!ready())return
-  const ticket=begin('applying')
-  $('apply').classList.add('run')
-  $('status').classList.add('wait')
-  message('status',t('applyTip'))
+  if((!move&&!text)||pending||!ready())return
+  const ticket=begin(move?null:'applying')
+  if(!move){
+    $('apply').classList.add('run')
+    $('status').classList.add('wait')
+    message('status',t('applyTip'))
+  }
   try{
-    const result=await json(root(project)+'/edit',{
+    const result=move?await (await jointRequest(move,true)).json():await json(root(project)+'/edit',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({rev:current().rev,text,...scene})
     })
@@ -486,12 +460,18 @@ async function apply(){
     const mesh=await loadMesh(result.id,result.rev)
     if(ticket!==serial)return
     const entries=[...steps.slice(0,index+1),result]
-    commit(result.id,mesh,entries,index+1)
-    $('instruction').value=''
+    commit(result.id,mesh,entries,index+1,{keepCamera:!!move})
+    if(!move)$('instruction').value=''
     finish(ticket)
-  }catch(error){finish(ticket,error)}
+  }catch(error){
+    if(move&&ticket===serial){
+      view.restoreMesh()
+      finish(ticket)
+      poseStatus()
+      toast(error.message)
+    }else finish(ticket,error)
+  }
 }
-
 
 const maxUploadBytes=12*1024*1024
 const maxUploadEdge=2048
@@ -586,7 +566,106 @@ function sourceTitle(){
   $('source').title=t('showPhoto')+($('source').dataset.size?' · '+$('source').dataset.size:'')
 }
 function gestureHint(){
-  $('hint').textContent=t($('pan').classList.contains('active')?'panHint':'hint')
+  const key=$('pan').classList.contains('active')?'panHint':'hint'
+  $('hint').textContent=t($('rig').classList.contains('editable')?'jointHint':key)
+}
+function jointMode(on){
+  finishJoint()
+  $('jointEdit').setAttribute('aria-checked',String(on))
+  $('jointHelp').hidden=!on
+  $('rig').classList.toggle('editable',on)
+  $('bones').disabled=on
+  $('jointLabel').hidden=true
+  if(on&&mode!=='model')show('model')
+  gestureHint()
+  view?.update()
+}
+function jointLabel(name){
+  if(!name){$('jointLabel').hidden=true;return}
+  const [side,part]=name.split('_')
+  const label=part?t(side==='left'?'jointLeft':'jointRight',t(part)):t(name)
+  $('jointLabel').textContent=label
+  $('jointLabel').hidden=false
+}
+function movement(drag,e){
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(Math.hypot(drag.depth?0:dx,dy)<3)return null
+  return {joint:drag.joint,depth:drag.depth,dx:dx/drag.height,dy:dy/drag.height}
+}
+function queuePreview(drag){
+  // One request at a time, at most 30 previews/s, always taking the latest move.
+  if(drag.sending||drag.timer)return
+  drag.timer=setTimeout(()=>previewJoint(drag),Math.max(0,drag.next-performance.now()))
+}
+async function previewJoint(drag){
+  drag.timer=null
+  const move=drag.move
+  if(!move||drag!==jointDrag)return
+  drag.sending=true
+  drag.next=performance.now()+1000/30
+  try{
+    const response=await jointRequest(move,false,drag.controller.signal)
+    const buf=await response.arrayBuffer()
+    if(drag===jointDrag&&drag.move)view.setMesh(buf)
+  }catch(error){
+    if(drag===jointDrag){finishJoint();toast(error.message)}
+  }finally{
+    drag.sending=false
+    if(drag===jointDrag&&drag.move&&drag.move!==move)queuePreview(drag)
+  }
+}
+function finishJoint(save=false){
+  if(!jointDrag)return
+  const drag=jointDrag
+  jointDrag=null
+  clearTimeout(drag.timer)
+  drag.controller.abort()
+  if($('rig').hasPointerCapture(drag.pointer))$('rig').releasePointerCapture(drag.pointer)
+  delete $('rig').dataset.selected
+  $('stage').classList.remove('dragJoint')
+  jointLabel()
+  if(save&&drag.move)apply(drag.move)
+  else view.restoreMesh()
+  view.update()
+}
+function wireJoints(){
+  const rig=$('rig')
+  $('jointEdit').onclick=()=>jointMode(!rig.classList.contains('editable'))
+  rig.onpointerover=e=>{if(!jointDrag)jointLabel(e.target.dataset.joint)}
+  rig.onpointerout=()=>{if(!jointDrag)jointLabel()}
+  rig.onpointerdown=e=>{
+    const joint=e.target.dataset.joint
+    if(!joint||!rig.classList.contains('editable')||e.button!==0||e.shiftKey||
+       !e.isPrimary||jointDrag||pending||!ready()||mode!=='model')return
+    e.preventDefault()
+    rig.setPointerCapture(e.pointerId)
+    jointDrag={joint,pointer:e.pointerId,x:e.clientX,y:e.clientY,depth:e.altKey,next:0,
+      height:$('gate').getBoundingClientRect().height,controller:new AbortController()}
+    rig.dataset.selected=joint
+    $('stage').classList.add('dragJoint')
+    jointLabel(joint)
+    view.update()
+  }
+  rig.onpointermove=e=>{
+    if(e.pointerId!==jointDrag?.pointer)return
+    jointDrag.move=movement(jointDrag,e)
+    if(!jointDrag.move)view.restoreMesh()
+    else queuePreview(jointDrag)
+  }
+  rig.onpointerup=e=>{
+    if(e.pointerId!==jointDrag?.pointer)return
+    jointDrag.move=movement(jointDrag,e)
+    finishJoint(true)
+  }
+  rig.onlostpointercapture=rig.onpointercancel=e=>{
+    if(e.pointerId===jointDrag?.pointer)finishJoint()
+  }
+  window.addEventListener('blur',()=>finishJoint())
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&jointDrag){
+      e.preventDefault();e.stopPropagation();finishJoint()
+    }
+  },true)
 }
 function refreshLanguage(){
   // Update labels in place. Keep unsaved edits, camera and pending uploads intact.
@@ -600,6 +679,7 @@ function refreshLanguage(){
   }
   sourceTitle()
   gestureHint()
+  jointLabel(jointDrag?.joint||$('rig').querySelector('circle:hover')?.dataset.joint)
   lensLabel()
   viewLabels()
   historyBar()
@@ -609,6 +689,7 @@ function refreshLanguage(){
   updateAddress()
 }
 function wire(){
+  wireJoints()
   $('language').onchange=()=>{
     chooseLanguage($('language').value)
     refreshLanguage()
@@ -636,7 +717,7 @@ function wire(){
   $('bones').onclick=()=>{
     const active=!$('bones').classList.contains('active')
     select($('bones'),active)
-    view?.showBones(active)
+    view?.update()
   }
   $('fit').onclick=$('fitCam').onclick=()=>fit()
   $('resetCam').onclick=()=>fit(true)
@@ -681,7 +762,7 @@ function wire(){
     }
   }
   document.onkeydown=e=>{
-    if(e.isComposing||$('reference').open||!(e.ctrlKey||e.metaKey))return
+    if(jointDrag||e.isComposing||$('reference').open||!(e.ctrlKey||e.metaKey))return
     if(e.key==='Enter'&&e.target===$('instruction')){e.preventDefault();apply();return}
     if(e.target.matches('input,textarea'))return
     const key=e.key.toLowerCase()
@@ -702,7 +783,7 @@ function wire(){
   box.onwheel=e=>{e.preventDefault();change({span:scene.span*Math.exp(Math.sign(e.deltaY)*.055)})}
   if(embedded){
     // The parent samples the live camera at Apply time, including the last drag.
-    window.poseDepth={getState:()=>ready()&&!pending&&$('issue').hidden?projectState():null}
+    window.poseDepth={getState:()=>ready()&&!pending&&!jointDrag&&$('issue').hidden?projectState():null}
   }else window.onpopstate=restoreURL
 }
 function restoreURL(){
@@ -719,12 +800,13 @@ icons()
 cameraControls()
 wire()
 setFormat(new URLSearchParams(location.search).get('format'),true)
-try{view=viewport(scene,change,()=>{},drawLegs)}
+try{view=viewport(scene,change)}
 catch{
   $('stage').classList.add('no-webgl')
   const button=document.querySelector('[data-view="model"]')
   button.disabled=true
   button.dataset.tip='noWebGL'
+  $('jointEdit').dataset.tip='noWebGL'
   $('graphicsWarning').hidden=false
 }
 refreshLanguage()
