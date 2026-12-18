@@ -2,11 +2,13 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Demo workflow](example_workflows/PoseDepth.json) · [Agent setup](AGENTS.md)
 
-PoseDepth turns a single photo into an editable 3D mannequin. Pose it, move the camera, and use the depth map in any ComfyUI workflow that accepts an IMAGE. You can also download a PNG directly. The mannequin uses a generic body. It captures a pose and leaves clothing, hair, identity and background to your own workflow.
+PoseDepth turns a single photo into a 3D mannequin you can pose in ComfyUI. Drag any of **16 joint handles**, type a movement in English or Chinese, or combine the two. Move the camera from directly below to directly overhead, then send a depth map or skeleton to your workflow or download a PNG. The mannequin uses a generic body, leaving identity, clothes, hair and background to your workflow.
 
-| Edited mannequin | Depth map from the same camera |
+| Adjusting the right wrist in Mannequin | Depth map from the same camera |
 | --- | --- |
-| [![Mannequin with the right hand raised and the left hand on the hip](docs/editor-en.jpg)](docs/editor-en.jpg) | [![Depth preview with the same pose, tilt and 4% pan to the right](docs/depth-en.jpg)](docs/depth-en.jpg) |
+| [![Drag joints enabled with the raised right wrist highlighted in the editor](docs/editor-en.jpg)](docs/editor-en.jpg) | [![Depth preview of the adjusted arm and left hand on the hip](docs/depth-en.jpg)](docs/depth-en.jpg) |
+
+**Already installed with Git?** From the ComfyUI folder, run `git -C custom_nodes/ComfyUI-PoseDepth pull --ff-only`. Restart ComfyUI and reload the browser tab to see the new controls.
 
 ## Install and run the demo
 
@@ -45,7 +47,12 @@ Restart ComfyUI, reload the browser and search for **PoseDepth**. Drag [PoseDept
 
 [![PoseDepth connected to depth and skeleton previews for the standing pose](docs/workflow-en.jpg)](docs/workflow-en.jpg)
 
-Click **Open pose editor**. Try “Raise right hand, left hand on hip”, click **Apply pose**, then right-drag the mannequin. Select **Depth** to check the result. **Apply to node** updates the preview. Run the workflow to send the images downstream. Save the workflow to keep the pose.
+### Try a pose
+
+1. Click **Open pose editor**. It opens in **Mannequin** view. To start with the pose shown above, type “Raise right hand, left hand on hip” and click **Apply pose**. You can also start dragging from the standing pose.
+2. Turn on **Drag joints** above **Pose instructions** in the right panel. It starts off. Hover over an orange point to see its name, then drag the raised wrist down and out. The elbow bends with it.
+3. Drag empty space to check the arm from the side. Hold **Alt** before dragging a point up to bring it closer to the camera or down to move it away.
+4. Switch to **Depth** or **Skeleton** to check the result. Click **Apply to node** to update the thumbnail, then run the workflow. Save the workflow to keep the pose and camera. Dragging is off again when you reopen the editor.
 
 ## Enable photo input
 
@@ -60,8 +67,11 @@ For landscape images an optional `models/detection/yolov10m.onnx` detector with 
 
 | Action | Control |
 | --- | --- |
-| Change pose | Type English or Chinese movement instructions. Left and right refer to the subject. Undo and redo use the edit history. |
+| Pose instructions | Left and right refer to the subject. You can use text before or after a manual edit. |
+| Drag joints | Move the head, neck, shoulders, elbows, wrists, hips, knees, ankles or toes. Dragging a wrist or ankle bends the elbow or knee while preserving bone lengths. **Show joints** on the left only displays the skeleton. |
+| Cancel or undo | Press **Esc** before releasing to cancel a drag. Each completed drag adds one step to **History**. Use **Undo** or **Redo** to revisit it. |
 | Orbit and zoom | Drag to orbit, scroll to zoom. Choose orthographic, natural or wide perspective. |
+| Pitch | Drag vertically or enter an angle from −90° (directly below) to +90° (directly above). At either limit, use yaw to turn the view. |
 | Pan | Right-drag, Shift-drag or drag with the hand tool. Pan X and Pan Y use percentages of the frame. Positive shifts move right and down, even after roll. Fit recenters both. |
 | Roll | Use 90° buttons or enter −180° to 180°. Positive angles rotate clockwise. |
 | Export | Choose portrait 1536 × 2048 or landscape 2048 × 1562. Softness 0 keeps raw depth edges. Click the node thumbnail to enlarge or download. |
@@ -88,7 +98,8 @@ For landscape images an optional `models/detection/yolov10m.onnx` detector with 
 }
 ```
 
-- **No WebGL 2** on the client opens the CPU-rendered depth view automatically. You can still edit poses, adjust the camera and download PNGs.
+- **Drag joints unavailable** can mean the browser lacks WebGL 2. The editor then opens in Depth. Text instructions, camera controls and PNG downloads still work.
+- **A hand or foot stops short** when the target is out of reach. Rotate the camera and try an Alt-drag to change its distance. Check extreme poses from the side because limbs can intersect the body.
 - **Model not found** usually means the wrong Python, ComfyUI root, model filename or directory. The optional `sam_model` setting names a compatible file relative to `models/detection`. If the preview is empty, try **Fit** and confirm you ran once after connecting an image.
 - **Pose instruction unavailable** can often be fixed with one of the example buttons. Basic commands run locally. Optionally set `ollama_model` to an installed local model for more phrasing options. This sends movement text to the loopback Ollama service. It does not send photos or rewrite prompts.
 

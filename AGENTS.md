@@ -34,7 +34,9 @@ Read both demo and photo results. The default exit code covers demo readiness on
 ## 4. Verify the installation
 
 1. Check for active jobs and preserve work before restarting the correct ComfyUI instance. Reload the entire browser tab. Verify that `GET /api/object_info/PoseDepthEditor` returns this node and `GET /api/pose_depth/editor/editor.html` returns the editor. Use the actual local ComfyUI origin. The default editor access policy accepts localhost and private IP addresses.
-2. Run [the sample workflow](example_workflows/PoseDepth.json) with the default standing pose. Compare both previews with the screenshot below. Open the editor, switch between English and Chinese, apply “Raise right hand” or “举起右手”, roll by −23°, and set Pan X to +12.5% and Pan Y to −6.25%. Apply to the node and reopen it. Both offsets should persist. Verify the portrait PNG is 1536 × 2048 and matches the preview. Fit should recenter the subject. On a client without WebGL 2, use Depth.
+2. Run [the sample workflow](example_workflows/PoseDepth.json) with the default standing pose. Compare both previews with the screenshot below. Open the editor, switch between English and Chinese and apply “Raise right hand” or “举起右手”.
+   - With WebGL 2, check that **Mannequin** opens with **Drag joints** off. Enable it, drag the raised wrist, and check that releasing the mouse adds one history entry. Cancel a second drag with Esc. Without WebGL 2, use Depth and text instructions.
+   - Try pitch at −90° and +90°, then return to 0°. Roll by −23° and set Pan X to +12.5% and Pan Y to −6.25%. Apply to the node and reopen it. The pose and both offsets should persist with dragging off. Verify the portrait PNG is 1536 × 2048 and matches the preview. Fit should recenter the subject.
 3. When photo estimation was requested, test a permitted single-person image with Load Image connected to `image`. Run once, change the framing and run again. Confirm the second run reuses the pose. Keep test photos and private workflows out of the repository. If no input image is available, report the model checks and demo separately from unverified photo inference.
 4. Report the selected installation path, interpreter, check results, device tested and unresolved issues. Give the user the working local editor link. Keep setup local unless they request publishing.
 
@@ -44,7 +46,7 @@ The unedited demo should show depth on the left and the skeleton on the right. T
 
 [![Default standing pose with depth and skeleton previews](docs/workflow-en.jpg)](docs/workflow-en.jpg)
 
-The separate example below uses a −6° roll and a 4% pan to the right. Compare the raised hand and feet against the frame edges in both views. For the offsets in step 2, use the actual editor framing as the reference.
+The separate example below uses “Raise right hand, left hand on hip” followed by a manual drag of the right wrist. The camera has a −6° roll and a 4% pan to the right. Compare the raised hand and feet against the frame edges in both views. For the offsets in step 2, use the actual editor framing as the reference.
 
 | Edited mannequin | Matching depth preview |
 | --- | --- |
