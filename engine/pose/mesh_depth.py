@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from ..imported.passes import _rasterize
+from .depth_mask import overlay
 from .from_points import camera
 from .recipe import output_size
 
@@ -61,4 +62,7 @@ def render(folder, scene, softness=0):
         # Smooth across the silhouette as well as internal segment boundaries.
         sigma = 0.032 * (softness / 100.0) * height / scene["span"]
         image = image.filter(ImageFilter.GaussianBlur(sigma))
+    if scene.get("mask"):
+        paint = overlay(image.size, scene["mask"])
+        image.paste(paint.getchannel("L"), mask=paint.getchannel("A"))
     return image.convert("RGB"), xyz, triangles

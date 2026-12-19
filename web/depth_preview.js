@@ -3,7 +3,7 @@ import { api } from "../../scripts/api.js";
 
 function depthPath(url) {
     const query = new URLSearchParams();
-    for (const key of ["rev", "format", "yaw", "pitch", "roll", "pan", "panY", "span", "aim", "fov", "softness"]) {
+    for (const key of ["rev", "format", "yaw", "pitch", "roll", "pan", "panY", "span", "aim", "fov", "softness", "mask"]) {
         if (url.searchParams.has(key)) query.set(key, url.searchParams.get(key));
     }
     return `/pose_depth/editor/photo-data/${url.hash.slice(1)}/depth.png?${query}`;

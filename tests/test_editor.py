@@ -1,6 +1,7 @@
 """Use ComfyUI's Python environment. No network, photos or weights are required."""
 
 import asyncio
+import base64
 import importlib
 import io
 import json
@@ -25,6 +26,10 @@ sys.argv = sys.argv[:1]
 plugin = importlib.import_module(PLUGIN.name)
 projects = plugin.projects
 motion = importlib.import_module(PLUGIN.name + ".engine.pose.motion")
+
+
+def brush_pair(a, b):
+    return base64.urlsafe_b64encode(((a << 12) | b).to_bytes(3, "big")).decode()
 
 
 class EditorTest(unittest.TestCase):
@@ -185,6 +190,130 @@ class EditorTest(unittest.TestCase):
                     pixels = np.array(preview.convert("RGB"))
                 depth = plugin.PoseDepthEditor.execute(snapshot).args[0]
                 np.testing.assert_array_equal(pixels, (depth[0] * 255).byte().numpy())
+
+    def _brush_result(self, frame, mask):
+        query = f"?format={frame}&softness=25&lang=zh&yaw=8&roll=3"
+        folder, scene, soft, snapshot = projects.resolve(
+            query + "&mask=" + mask + "#demo"
+        )
+        self.assertEqual(projects.resolve(snapshot)[3], snapshot)
+        self.assertEqual(projects.parse(snapshot)[1]["mask"], mask)
+        before = plugin.PoseDepthEditor.execute(query + "#demo").args
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(projects, "PROJECTS", Path(tmp)),
+        ):
+            after = plugin.PoseDepthEditor.execute(snapshot).args
+        self.assertTrue(before[1].equal(after[1]))
+        self.assertTrue(before[2].vertices.equal(after[2].vertices))
+        self.assertEqual(before[4], after[4])
+        original = (before[0][0] * 255).byte().numpy()
+        result = (after[0][0] * 255).byte().numpy()
+        for kind in ("mask", "depth"):
+            png = plugin.routes.render_png(folder, scene, soft, kind)
+            with Image.open(io.BytesIO(png)) as preview:
+                if kind == "mask":
+                    composite = Image.fromarray(original).convert("RGBA")
+                    composite.alpha_composite(preview.convert("RGBA"))
+                    preview = composite.convert("RGB")
+                np.testing.assert_array_equal(result, np.asarray(preview))
+        return original, result
+
+    def test_depth_brush_matches_overlay_png_and_portable_node(self):
+        for frame, (w, h) in projects.EDITOR_SIZES.items():
+            with self.subTest(frame=frame):
+                x, y = w // 2, round(h * 0.36)
+                erase = (
+                    brush_pair(168, 80) + brush_pair(x - 52, y) + brush_pair(x + 52, y)
+                )
+                restore = brush_pair(36, 128) + brush_pair(x, y)
+                mask = f"1.{erase}.{restore}"
+                original, result = self._brush_result(frame, mask)
+                self.assertGreater(original[y, x, 0], 0)
+                self.assertEqual(result[y, x, 0], original[y, x, 0])
+                self.assertGreater(original[y, x + 35, 0], 0)
+                self.assertEqual(result[y, x + 35, 0], 0)
+                self.assertTrue(np.all(result <= original))
+                self.assertTrue(np.array_equal(result[: y - 90], original[: y - 90]))
+                self.assertGreater(
+                    np.count_nonzero((result > 0) & (result < original)), 500
+                )
+
+    def test_painted_depth_matches_preview_and_portable_output(self):
+        for frame, (w, h) in projects.EDITOR_SIZES.items():
+            with self.subTest(frame=frame):
+                x, y = w // 12, h // 12
+                white = brush_pair(120, 256 + 65) + brush_pair(255, 0)
+                gray = brush_pair(58, 256) + brush_pair(136, 0)
+                mask = ".".join(
+                    [
+                        "1",
+                        white + brush_pair(x, y) + brush_pair(x + 250, y),
+                        gray + brush_pair(x + 110, y),
+                        brush_pair(22, 0) + brush_pair(x + 200, y),
+                        brush_pair(22, 128) + brush_pair(x + 110, y),
+                    ]
+                )
+                original, result = self._brush_result(frame, mask)
+                self.assertEqual(original[y, x, 0], 0)
+                self.assertEqual(result[y, x, 0], 255)
+                self.assertEqual(result[y, x + 90, 0], 136)
+                self.assertEqual(result[y, x + 110, 0], original[y, x + 110, 0])
+                self.assertEqual(result[y, x + 200, 0], 0)
+                np.testing.assert_array_equal(result[y + 65 :], original[y + 65 :])
+
+    def test_depth_paint_keeps_soft_edges_white_during_restore(self):
+        # New white stroke over an old eraser, then restore through the middle.
+        mask = projects.depth_mask
+        layer = mask.overlay(
+            (200, 200),
+            [
+                (20, 0, 0, [(0, 0)]),
+                (170, 70, 255, [(0, 0)]),
+                (52, 80, None, [(0, 0)]),
+            ],
+        )
+        gray, alpha = np.asarray(layer).transpose(2, 0, 1)
+        self.assertEqual(alpha[0, 0], 0)
+        self.assertEqual(alpha[0, 35], 255)
+        self.assertTrue(np.all(gray[alpha > 0] == 255))
+        self.assertTrue(np.any((alpha[:, :25] > 0) & (alpha[:, :25] < 255)))
+        self.assertTrue(np.any((alpha[:, 40:] > 0) & (alpha[:, 40:] < 255)))
+
+    def test_depth_brush_limits_and_edges(self):
+        point = brush_pair(0, 0)
+        header = brush_pair(20, 0)
+        stroke = header + point
+        mask = projects.depth_mask
+        size = (1536, 2048)
+        solid = mask.overlay(size, mask.decode("1." + stroke, size)).getchannel("A")
+        self.assertEqual(solid.getpixel((0, 0)), 255)
+        self.assertEqual(solid.getpixel((12, 0)), 0)
+        self.assertEqual(len(solid.getcolors()), 2)
+        for value in (
+            "2." + stroke,
+            "1.",
+            "1." + header,
+            "1." + stroke + "x",
+            "1." + stroke + ".",
+            "1." + header + "!!!!",
+            "1." + header + brush_pair(1536, 0),
+            "1." + header + brush_pair(0, 2048),
+            "1." + brush_pair(0, 50) + point,
+            "1." + brush_pair(641, 50) + point,
+            "1." + brush_pair(50, 101) + point,
+            "1." + brush_pair(50, 256) + point,
+            "1." + brush_pair(50, 256) + brush_pair(255, 0),
+            "1." + brush_pair(50, 256) + brush_pair(256, 0) + point,
+            "1." + brush_pair(50, 256) + brush_pair(0, 0) + point,
+            "1." + brush_pair(50, 256) + brush_pair(255, 1) + point,
+            "1." + brush_pair(50, 357) + brush_pair(255, 0) + point,
+            "1." + brush_pair(50, 384) + brush_pair(255, 0) + point,
+            "1" + ("." + stroke) * 129,
+            "1." + header + point * 1400,
+        ):
+            with self.subTest(mask=value[:24]), self.assertRaises(ValueError):
+                projects.params({"mask": value}, "portrait")
 
     def test_roll_framing_and_legacy_links(self):
         camera = plugin.pose_edit.camera_params({"roll": -90}, projects.camera)

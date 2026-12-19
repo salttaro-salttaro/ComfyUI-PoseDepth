@@ -12,7 +12,7 @@
     },
     "outputs": {
       "0": {
-        "tooltip": "Near is bright, far is dark. Supports soft edges."
+        "tooltip": "Near is bright and far is dark. Use the depth brush to paint white or gray, erase to black, or restore original depth."
       },
       "1": {
         "tooltip": "Body joints without eyes or fingers."
@@ -21,7 +21,7 @@
         "tooltip": "Mannequin mesh in metres, Y up."
       },
       "3": {
-        "tooltip": "Portable snapshot of the current skeleton and settings."
+        "tooltip": "Portable snapshot of the current skeleton, framing and depth brush strokes."
       },
       "4": {
         "tooltip": "Pose description from the joints and camera, in the chosen editor language."

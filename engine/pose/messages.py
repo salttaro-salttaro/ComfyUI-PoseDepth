@@ -18,6 +18,7 @@ TRANSLATIONS = {
     "请粘贴完整的白模项目链接": "Paste the complete project link.",
     "画幅应选择 portrait 或 landscape": "Choose portrait or landscape.",
     "柔化值应在 0 到 100 之间": "Use a softness between 0 and 100.",
+    "深度笔迹无效或过长，请检查项目链接": "Invalid or oversized depth brush data. Check the project link.",
     "请更新 PoseDepth 以读取该工作流": "Update PoseDepth to load this workflow.",
     "快照和本地姿势版本不匹配": "The snapshot does not match the local pose.",
     "请使用 64 像素以上、2400 万像素以内的静态图片": "Choose a still image of at least 64 × 64 pixels and at most 24 megapixels.",

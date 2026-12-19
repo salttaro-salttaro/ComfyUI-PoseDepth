@@ -23,6 +23,9 @@ async function snapshot(project, signal) {
     if (!response.ok || !data.project) throw Error(data.error || text("Could not save the project.", "白模项目保存失败"));
     const requested = parseProject(project).searchParams;
     const saved = parseProject(data.project).searchParams;
+    if (requested.get("mask") && requested.get("mask") !== saved.get("mask")) {
+        throw Error(text("The server did not save the depth brush strokes. Restart ComfyUI and retry.", "服务器未保存深度笔迹，请重启 ComfyUI 后重试"));
+    }
     for (const key of ["roll", "pan", "panY"]) {
         // Older backends accept but silently drop new camera parameters.
         const epsilon = key === "roll" ? 0.5 : 0.005;

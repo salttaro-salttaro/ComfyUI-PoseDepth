@@ -140,6 +140,60 @@ html:lang(en) .axis{grid-template-columns:82px minmax(0,1fr) 82px}
 #stage.result #imagebox{top:50%;max-height:none;cursor:grab;background:#000;touch-action:none}
 #stage.result #imagebox:active{cursor:grabbing}
 #stage.result #tools :is(#bones,#grid){display:none}
+#depthPaint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stage.result #imagebox.painting{cursor:none}
+#brushCursor{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;pointer-events:none;border-radius:50%;border:1.5px solid #ffbd8e;box-shadow:0 0 0 1px #000b,inset 0 0 0 1px #0009}
+#brushCursor.restore{border-color:#9ce5ce}
+#brushCursor.white{border-color:white}
+#brushCursor.white:before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px #111,0 0 0 2px #fff9}
+#brushCursor:after{content:"";position:absolute;inset:var(--inset);border:1px dashed #ffffffc9;box-shadow:0 0 1px #000;border-radius:50%}
+#brushPanel{container-type:inline-size;border-bottom:1px solid var(--stroke);padding-bottom:10px;margin-bottom:9px}
+#brushTools,#brushHistory,#brushHistory>span:first-child{display:flex;align-items:center;gap:7px}
+#brushTools button,#brushHistory button{font-size:12px;padding:7px 10px;gap:6px;color:#d4d7d8}
+#brushTools button:not(#clearDepth){flex:auto;padding-inline:5px;border:1px solid #454b4d;background:#292e30}
+#brushTools button[aria-pressed=true]:not(#clearDepth),#brushHistory #brushDone{color:var(--accent);border:1px solid #ae7956;background:#ffb27e14}
+#brushTools #clearDepth{margin-left:auto;padding-inline:3px;color:#ffc39a}
+#brushTools #clearDepth svg{display:none}
+@container (max-width:352px){
+ #brushTools{gap:4px}
+ #brushTools #clearDepth{padding:8px}
+ #brushTools #clearDepth svg{display:inline-block}
+ #brushTools #clearDepth span{display:none}
+}
+@container (max-width:300px){
+ #brushTools button:not(#clearDepth) svg{display:none}
+}
+#brushTools button:hover:not(:disabled),#brushHistory button:hover:not(:disabled){color:white;background:#383d40}
+#brushSettings{margin-top:7px;display:grid;grid-template-columns:auto minmax(0,1fr) 54px;gap:3px 10px;align-items:center;font-size:12px;color:#c9cdce}
+#brushSettings input{margin:0;height:24px}
+#brushSettings output{text-align:right;color:#ffbd8e;font:12px Consolas,monospace}
+#brushTone{display:contents}
+#brushLevel{background:linear-gradient(to right,#030303,#fff) no-repeat center/100% 6px}
+#brushTone output:before{content:"";display:inline-block;vertical-align:middle;width:11px;height:11px;border-radius:50%;border:1px solid #ffffff66;background:var(--ink);margin-right:6px}
+#edits.painting>:not(#brushHistory){display:none}
+#brushHistory{width:100%;font-size:13px;color:var(--accent)}
+#brushHistory b{font-weight:550}
+#strokeCount{color:#b4bcbf;margin:0 auto 0 4px;font-size:12px;white-space:nowrap}
+#brushRedo svg{transform:scaleX(-1)}
+#brushHistory .glyph,#brushTools .glyph{width:16px;height:16px}
+#stage.result:has(.painting) #ruler{display:none}
+@media(max-width:1070px){
+ #brushTools,#brushHistory{gap:4px}
+ #brushTools button,#brushHistory button{padding-inline:6px}
+}
+@media(max-width:480px),(min-width:761px) and (max-width:810px){
+ #brushHistory :is(#brushUndo,#brushRedo) span{display:none}
+ #brushHistory :is(#brushUndo,#brushRedo){padding-inline:9px}
+}
+@media(max-width:374px){
+ #strokeCount{display:none}
+ #brushHistory>span:first-child{margin-right:auto}
+}
+@media(max-height:680px){
+ #brushPanel{padding-bottom:5px;margin-bottom:6px}
+ #brushSettings{margin-top:3px;row-gap:0}
+ #brushSettings input{height:21px}
+}
 #stage:has(#pan.active) :is(#imagebox,#clay){cursor:move}
 #stage{container-type:size}
 #stage.no-webgl{--gateH:min(89.5cqh,calc((100cqw - 165px) / var(--aspect)))}

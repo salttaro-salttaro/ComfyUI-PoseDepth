@@ -15,8 +15,10 @@ from PIL import Image, UnidentifiedImageError
 
 from . import projects, pose_edit
 from .engine.pose.body_guide import draw_guide
+from .engine.pose.depth_mask import overlay
 from .engine.pose.messages import localized_record, translate
 from .engine.pose.mesh_depth import render
+from .engine.pose.recipe import output_size
 from .settings import SETTINGS
 
 ROOT = Path(__file__).resolve().parent
@@ -25,6 +27,7 @@ PUBLIC = {
     "style.css",
     "editor.css",
     "editor.js",
+    "depth_brush.js",
     "viewport.js",
     "icons.js",
     "vendor/three.core.js",
@@ -120,6 +123,9 @@ def render_png(folder, scene, softness, kind):
         image = draw_guide(folder, scene)
     elif kind == "depth":
         image, _, _ = render(folder, scene, softness)
+    elif kind == "mask" and scene.get("mask"):
+        # Repaint only the transparent overlay, without rerasterizing the mesh.
+        image = overlay(output_size(scene), scene["mask"])
     else:
         raise web.HTTPNotFound()
     out = io.BytesIO()

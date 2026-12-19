@@ -34,12 +34,18 @@
    <div class="shotbox" id="gate"><b></b><b></b><b></b><b></b><div id="thirds" hidden></div></div>
    <svg id="rig" aria-hidden="true"></svg>
    <span id="jointLabel" hidden></span>
-   <div class="shotbox" id="imagebox" hidden><img id="still" alt=""></div>
+   <div class="shotbox" id="imagebox" hidden>
+    <img id="still" alt="">
+    <canvas id="depthPaint" aria-hidden="true" hidden></canvas>
+    <span id="brushCursor" aria-hidden="true" hidden></span>
+   </div>
    <div class="osd"><span id="projectName"></span><span class="mono" id="size">1536 × 2048</span></div>
    <div id="axes"><canvas id="orient" width="174" height="174"></canvas></div>
    <div id="tools">
     <button class="active icon" id="orbit" data-icon="orbit" data-tip="orbit" data-aria="orbit" aria-pressed="true"></button>
     <button class="icon" id="pan" data-icon="hand" data-tip="panToolTip" data-aria="panTool" aria-pressed="false"></button>
+    <button class="icon" id="eraser" data-icon="eraser" data-tip="eraseTip" data-aria="eraseDepth" aria-pressed="false" hidden></button>
+    <button class="icon" id="whiteBrush" data-icon="pencil" data-tip="addTip" data-aria="addDepth" aria-pressed="false" hidden></button>
     <button class="icon" id="bones" data-icon="rig" data-tip="bones" data-aria="bones" aria-pressed="false"></button>
     <hr><button class="icon" id="grid" data-icon="grid" data-tip="grid" data-aria="grid" aria-pressed="false"></button>
     <button class="icon" id="fit" data-icon="fit" data-tip="fit" data-aria="fit"></button>
@@ -56,6 +62,13 @@
     <button id="undo" data-icon="reset" aria-keyshortcuts="Control+Z Meta+Z" disabled><span data-i18n="undo"></span></button>
     <button id="redo" data-icon="reset" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" disabled><span data-i18n="redo"></span></button>
     <button id="restore" data-i18n="restore" disabled></button>
+   </div>
+   <div id="brushHistory" hidden>
+    <span id="brushLabel" data-icon="eraser"><b id="brushAction"></b></span>
+    <span id="strokeCount" role="status"></span>
+    <button id="brushUndo" data-icon="reset" data-tip="undo" data-aria="undo" aria-keyshortcuts="Control+Z Meta+Z"><span data-i18n="undo"></span></button>
+    <button id="brushRedo" data-icon="reset" data-tip="redo" data-aria="redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"><span data-i18n="redo"></span></button>
+    <button id="brushDone" data-icon="check"><span data-i18n="done"></span></button>
    </div>
   </section>
  </div>
@@ -103,6 +116,27 @@
   </div>
   <div class="footer">
    <div id="depthPanel">
+    <div id="brushPanel" hidden>
+     <div id="brushTools" role="group" data-aria="depthBrush">
+      <button id="eraseDepth" data-icon="eraser" data-tip="eraseTip" aria-pressed="false"><span data-i18n="eraseDepth"></span></button>
+      <button id="addDepth" data-icon="pencil" data-tip="addTip" aria-pressed="false"><span data-i18n="addDepth"></span></button>
+      <button id="paintDepth" data-icon="brush" data-tip="paintTip" aria-pressed="false"><span data-i18n="paintDepth"></span></button>
+      <button id="clearDepth" data-tip="clearDepth" data-aria="clearDepth" data-icon="reset" disabled><span data-i18n="clearDepth"></span></button>
+     </div>
+     <div id="brushSettings" hidden>
+      <label for="brushSize" data-i18n="brushSize"></label>
+      <input id="brushSize" type="range" value="144" min="4" max="640" step="2">
+      <output for="brushSize"></output>
+      <label for="brushFeather" data-i18n="brushFeather"></label>
+      <input id="brushFeather" type="range" value="55" min="0" max="100">
+      <output for="brushFeather"></output>
+      <div id="brushTone" data-tip="levelTip" hidden>
+       <label for="brushLevel" data-i18n="brushLevel"></label>
+       <input id="brushLevel" type="range" value="255" min="1" max="255">
+       <output for="brushLevel"></output>
+      </div>
+     </div>
+    </div>
     <div class="softRow">
      <label for="softness" data-i18n="softness"></label>
      <button id="rawDepth" type="button" data-tip="rawTip" data-i18n="raw"></button>

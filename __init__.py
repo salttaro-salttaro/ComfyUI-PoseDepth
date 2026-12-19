@@ -45,7 +45,7 @@ class PoseDepthEditor(io.ComfyNode):
             outputs=[
                 io.Image.Output(
                     display_name="depth",
-                    tooltip="Near is bright, far is dark. Supports soft edges.",
+                    tooltip="Near is bright and far is dark. Use the depth brush to paint white or gray, erase to black, or restore original depth.",
                 ),
                 io.Image.Output(
                     display_name="pose", tooltip="Body joints without eyes or fingers."
@@ -55,7 +55,7 @@ class PoseDepthEditor(io.ComfyNode):
                 ),
                 io.String.Output(
                     display_name="project",
-                    tooltip="Portable snapshot of the current skeleton and settings.",
+                    tooltip="Portable snapshot of the current skeleton, framing and depth brush strokes.",
                 ),
                 io.String.Output(
                     display_name="pose_prompt",

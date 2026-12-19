@@ -1,5 +1,6 @@
 import { lang, t, chooseLanguage, localize } from './i18n.js'
 import { icons } from './icons.js'
+import { depthBrush } from './depth_brush.js'
 import { viewport, setFrame, cameraDragStart, dragCamera } from './viewport.js'
 
 const $ = id => document.getElementById(id)
@@ -34,11 +35,24 @@ let serial=0,pending=false,toastTimer,previewTimer,previewURL,guideCache,address
 const ready=()=>Boolean(project&&vertices)
 const current=()=>steps[index]
 const softness=()=>$('softness').valueAsNumber
-function guideURL(){
+const brush=depthBrush({
+  toast,changed:updateAddress,
+  async load(mask,signal){
+    const params=new URLSearchParams({format,mask,rev:current().rev})
+    return (await request(asset(project,'mask.png?'+params),{signal})).blob()
+  },
+  toolChanged(on){
+    select($('pan'),false)
+    select($('orbit'),!on)
+    gestureHint()
+  }
+})
+function guideURL(exporting=false){
   const params=new URLSearchParams({...scene,rev:current().rev})
   if(format!=='portrait')params.set('format',format)
   if(mode==='pose')return asset(project,'guide.png?'+params)
   params.set('softness',softness())
+  if(exporting&&brush.mask())params.set('mask',brush.mask())
   return asset(project,'depth.png?'+params)
 }
 
@@ -185,6 +199,7 @@ function change(delta){
   $('rollInfo').hidden=!scene.roll
   $('rollLbl').textContent=scene.roll+'°'
   for(const button of all('[data-angle]'))select(button,!scene.pitch&&+button.dataset.angle===(scene.yaw===-180?180:scene.yaw))
+  if(ready())brush.frame(JSON.stringify([current().rev,format,scene]),formats[format],mode==='depth')
   if(mode==='model')view?.update()
   else if(ready())preview()
   updateAddress()
@@ -262,7 +277,7 @@ async function download(){
     const filename=mode==='pose'?'Pose':'Depth'+(softness()?'_soft'+softness():'_raw')
     const {width,height}=formats[format]
     const rotation=scene.roll?'_roll'+scene.roll:''
-    const blob=await png(guideURL())
+    const blob=await png(guideURL(true))
     const link=document.createElement('a')
     link.href=URL.createObjectURL(blob)
     link.download=filename+rotation+'_'+width+'x'+height+'.png'
@@ -298,6 +313,7 @@ function show(next){
 }
 function sync(){
   const locked=pending||!ready()
+  brush.sync(locked)
   $('stage').classList.toggle('unloaded',!ready())
   $('apply').disabled=locked||!$('instruction').value.trim()
   $('instruction').disabled=locked
@@ -342,6 +358,7 @@ function projectState(includeView=false){
   if(current().rev!=='base')params.set('rev',current().rev)
   if(includeView&&mode!=='model')params.set('view',mode)
   if(mode==='depth'||softness()!==Number($('softness').defaultValue))params.set('softness',softness())
+  if(brush.mask())params.set('mask',brush.mask())
   for(const key of Object.keys(initial))params.set(key,scene[key])
   return '?'+params+'#'+project
 }
@@ -364,6 +381,7 @@ async function copyLink(){
 }
 function begin(key){
   finishJoint()
+  brush.exit()
   clearTimeout(addressTimer)
   pending=true
   message('issue');message('status')
@@ -552,6 +570,7 @@ async function open(id,file,params=new URLSearchParams()){
     setFormat(Object.hasOwn(formats,requested)?requested:sourceFormat,true)
     $('source').dataset.size=data.source_width+' × '+data.source_height
     sourceTitle()
+    brush.open(params.get('mask'))
     commit(data.id,mesh,entries,entries.length-1,{open:true,camera,hasSource:data.has_source})
     finish(ticket)
   }catch(error){finish(ticket,error)}
@@ -567,7 +586,7 @@ function sourceTitle(){
 }
 function gestureHint(){
   const key=$('pan').classList.contains('active')?'panHint':'hint'
-  $('hint').textContent=t($('rig').classList.contains('editable')?'jointHint':key)
+  $('hint').textContent=t(brush.active?'brushHint':$('rig').classList.contains('editable')?'jointHint':key)
 }
 function jointMode(on){
   finishJoint()
@@ -706,6 +725,7 @@ function wire(){
     change({roll:next>180?next-360:next< -180?next+360:next})
   }
   for(const id of ['pan','orbit'])$(id).onclick=()=>{
+    brush.exit()
     select($('pan'),id==='pan')
     select($('orbit'),id==='orbit')
     gestureHint()
@@ -772,6 +792,7 @@ function wire(){
   let drag
   box.oncontextmenu=e=>e.preventDefault()
   box.onpointerdown=e=>{
+    if(brush.active)return
     box.setPointerCapture(e.pointerId)
     drag=cameraDragStart(scene,e,box)
   }
@@ -780,10 +801,14 @@ function wire(){
     change(dragCamera(drag,e))
   }
   box.onlostpointercapture=()=>{drag=null}
-  box.onwheel=e=>{e.preventDefault();change({span:scene.span*Math.exp(Math.sign(e.deltaY)*.055)})}
+  box.onwheel=e=>{
+    e.preventDefault()
+    if(brush.active)brush.resize(e.deltaY)
+    else change({span:scene.span*Math.exp(Math.sign(e.deltaY)*.055)})
+  }
   if(embedded){
     // The parent samples the live camera at Apply time, including the last drag.
-    window.poseDepth={getState:()=>ready()&&!pending&&!jointDrag&&$('issue').hidden?projectState():null}
+    window.poseDepth={getState:()=>ready()&&!pending&&!jointDrag&&!brush.drawing&&$('issue').hidden?projectState():null}
   }else window.onpopstate=restoreURL
 }
 function restoreURL(){

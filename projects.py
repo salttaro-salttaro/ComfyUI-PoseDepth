@@ -1,4 +1,4 @@
-"""Immutable pose versions. Only the current skeleton travels with the workflow."""
+"""Immutable pose versions and portable snapshots of the current framing and edits."""
 
 import base64
 import hashlib
@@ -23,6 +23,7 @@ from PIL import Image, ImageOps
 from . import pose_edit
 from .engine.imported.glove import _relaxed, _unit
 from .engine.imported.mannequin import write_mesh
+from .engine.pose import depth_mask
 from .engine.pose.from_points import roll_axes
 from .engine.pose.mesh_depth import _mesh
 from .engine.pose.recipe import EDITOR_SIZES
@@ -187,6 +188,8 @@ def params(values, default_format):
     scene["format"] = values.get("format", default_format)
     if scene["format"] not in EDITOR_SIZES:
         raise ValueError("画幅应选择 portrait 或 landscape")
+    if values.get("mask"):
+        scene["mask"] = depth_mask.decode(values["mask"], EDITOR_SIZES[scene["format"]])
     softness = int(values.get("softness", 15))
     if not 0 <= softness <= 100:
         raise ValueError("柔化值应在 0 到 100 之间")
@@ -236,6 +239,8 @@ def resolve(text, image=None):
     if not ("span" in values or "aim" in values):
         fit(_mesh(folder / "mesh.bin")[0], scene)
     state = dict(v=1, **scene, softness=softness)
+    if "mask" in scene:
+        state["mask"] = values["mask"]
     # Keep old workflow snapshots stable when framing controls are at zero.
     for key in ("roll", "pan", "panY"):
         if not state[key]:
